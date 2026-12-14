@@ -10,22 +10,26 @@ public static class StartupTaskHelper
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppValueName = "Bazaq";
 
-    public static bool SetStartup(bool enabled, bool isAdmin)
+    public static bool SetStartup(bool enabled, bool startMinimized, bool isAdmin)
     {
         string? exePath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exePath)) return false;
+
+        string args = startMinimized ? " --minimized" : string.Empty;
 
         try
         {
             if (isAdmin)
             {
-                // Clean any Run registry entry first
                 RemoveRunKey();
 
                 if (enabled)
                 {
+                    string tr = startMinimized
+                        ? $"\\\"{exePath}\\\" --minimized"
+                        : $"\\\"{exePath}\\\"";
                     var psi = new ProcessStartInfo("schtasks.exe",
-                        $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" --minimized\" /SC ONLOGON /RL HIGHEST /F")
+                        $"/Create /TN \"{TaskName}\" /TR \"{tr}\" /SC ONLOGON /RL HIGHEST /F")
                     {
                         CreateNoWindow = true,
                         UseShellExecute = false
@@ -52,7 +56,7 @@ public static class StartupTaskHelper
                 if (key is null) return false;
 
                 if (enabled)
-                    key.SetValue(AppValueName, $"\"{exePath}\" --minimized");
+                    key.SetValue(AppValueName, $"\"{exePath}\"{args}");
                 else
                     key.DeleteValue(AppValueName, throwOnMissingValue: false);
 

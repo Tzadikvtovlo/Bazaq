@@ -14,14 +14,16 @@ public sealed class TrayIconManager : IDisposable
     private readonly Action _showWindowAction;
     private readonly Action _refreshAction;
     private readonly Action _openSettingsAction;
-    private readonly Action _exitAction;
+    private readonly Action _checkUpdatesAction;
     private readonly Action<char> _ejectDriveAction;
+    private readonly Action _exitAction;
 
     public TrayIconManager(
         DriveIndexManager indexManager,
         Action showWindowAction,
         Action refreshAction,
         Action openSettingsAction,
+        Action checkUpdatesAction,
         Action<char> ejectDriveAction,
         Action exitAction)
     {
@@ -29,6 +31,7 @@ public sealed class TrayIconManager : IDisposable
         _showWindowAction = showWindowAction;
         _refreshAction = refreshAction;
         _openSettingsAction = openSettingsAction;
+        _checkUpdatesAction = checkUpdatesAction;
         _ejectDriveAction = ejectDriveAction;
         _exitAction = exitAction;
 
@@ -113,6 +116,10 @@ public sealed class TrayIconManager : IDisposable
             settingsItem.Click += (_, _) => _openSettingsAction();
             menu.Items.Add(settingsItem);
 
+            var updatesItem = new WinForms.ToolStripMenuItem("בדוק עדכונים (GitHub)");
+            updatesItem.Click += (_, _) => _checkUpdatesAction();
+            menu.Items.Add(updatesItem);
+
             var exitItem = new WinForms.ToolStripMenuItem("יציאה");
             exitItem.Click += (_, _) => _exitAction();
             menu.Items.Add(exitItem);
@@ -121,18 +128,7 @@ public sealed class TrayIconManager : IDisposable
         _notifyIcon.ContextMenuStrip = menu;
     }
 
-    public void SetVisible(bool visible)
-    {
-        _notifyIcon.Visible = visible;
-    }
-
-    public void ShowBalloon(string title, string text, WinForms.ToolTipIcon icon = WinForms.ToolTipIcon.Info)
-    {
-        if (_notifyIcon.Visible)
-        {
-            _notifyIcon.ShowBalloonTip(3000, title, text, icon);
-        }
-    }
+    public void SetVisible(bool visible) => _notifyIcon.Visible = visible;
 
     public void Dispose()
     {
