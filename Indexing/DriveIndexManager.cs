@@ -24,6 +24,7 @@ public sealed class DriveIndexManager : IDisposable
     public bool IsAdministrator { get; } = CheckIsAdministrator();
 
     public event Action? IndexUpdated;
+    public event Action? MetadataEnriched;
     public event Action<DriveStatusInfo>? RemovableDriveArrived;
     public event Action<string>? StatusMessage;
 
@@ -52,7 +53,6 @@ public sealed class DriveIndexManager : IDisposable
             var existingLetters = Drives.Select(d => d.Letter).ToHashSet();
             var activeLetters = currentDrives.Select(d => char.ToUpperInvariant(d.Name[0])).ToHashSet();
 
-            // Remove vanished drives
             for (int i = Drives.Count - 1; i >= 0; i--)
             {
                 if (!activeLetters.Contains(Drives[i].Letter))
@@ -107,7 +107,6 @@ public sealed class DriveIndexManager : IDisposable
             if (info is null) return;
         }
 
-        // Cancel any previous scan or watcher on this drive cleanly
         ReleaseDriveResources(driveLetter, removeEntries: false);
 
         var cts = new CancellationTokenSource();
@@ -118,6 +117,7 @@ public sealed class DriveIndexManager : IDisposable
         StatusMessage?.Invoke($"סורק כונן {driveLetter}:...");
 
         var sw = Stopwatch.StartNew();
+        string[] excludedForDrive = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, driveLetter);
 
         try
         {
@@ -128,8 +128,9 @@ public sealed class DriveIndexManager : IDisposable
             {
                 try
                 {
-                    MftScanResult mft = await Task.Run(() => NtfsMftScanner.ScanDrive(driveLetter, cts.Token), cts.Token)
-                        .ConfigureAwait(false);
+                    MftScanResult mft = await Task.Run(
+                        () => NtfsMftScanner.ScanDrive(driveLetter, excludedForDrive, cts.Token),
+                        cts.Token).ConfigureAwait(false);
 
                     _snapshots[driveLetter] = mft.Entries;
                     info.EntryCount = mft.Entries.Length;
@@ -140,7 +141,6 @@ public sealed class DriveIndexManager : IDisposable
                     IndexUpdated?.Invoke();
                     StatusMessage?.Invoke($"כונן {driveLetter}: אונדקס ({mft.Entries.Length:N0} פריטים תוך {sw.ElapsedMilliseconds:N0} מ\"ש)");
 
-                    // IMPORTANT: Never keep an open USN watcher handle on removable drives!
                     if (!info.IsRemovable && _settings.WatchFixedNtfsDrives && mft.HasJournal)
                     {
                         var watcher = new UsnJournalWatcher(
@@ -160,13 +160,13 @@ public sealed class DriveIndexManager : IDisposable
                         info.IsWatching = true;
                     }
 
-                    // Background metadata enrichment (size & modified date) without blocking UI/search
                     _ = NtfsMftScanner.EnrichMetadataAsync(
                         driveLetter,
                         mft.Entries,
+                        excludedForDrive,
                         _settings.CalculateFolderSizes,
                         cts.Token,
-                        () => IndexUpdated?.Invoke());
+                        () => MetadataEnriched?.Invoke());
 
                     return;
                 }
@@ -174,17 +174,14 @@ public sealed class DriveIndexManager : IDisposable
                 {
                     return;
                 }
-                catch
-                {
-                    // Fall through to parallel directory scan if MFT cannot be opened
-                }
+                catch { }
             }
 
-            // Fast FindFirstFileExW scanner (removable USB drives, FAT32/exFAT, or non-admin fallback)
             FileEntry[] entries = await Task.Run(
                 () => FastDirectoryScanner.ScanDrive(
                     driveLetter,
                     info.IsRemovable,
+                    excludedForDrive,
                     _settings.CalculateFolderSizes,
                     cts.Token),
                 cts.Token).ConfigureAwait(false);
@@ -217,19 +214,13 @@ public sealed class DriveIndexManager : IDisposable
         if (info is null || !info.IsRemovable) return;
 
         if (_settings.AutoIndexRemovableDrives)
-        {
             _ = IndexDriveAsync(driveLetter);
-        }
         else
-        {
             RemovableDriveArrived?.Invoke(info);
-        }
     }
 
     public void HandleDeviceQueryRemove(char driveLetter)
     {
-        // Synchronously release any active scan or watcher on this drive immediately
-        // so Windows "Safely Remove Hardware" is never vetoed!
         ReleaseDriveResources(char.ToUpperInvariant(driveLetter), removeEntries: true);
         IndexUpdated?.Invoke();
     }
@@ -267,9 +258,7 @@ public sealed class DriveIndexManager : IDisposable
         }
 
         if (_watchers.TryRemove(driveLetter, out var watcher))
-        {
             watcher.Dispose();
-        }
 
         if (removeEntries)
         {
@@ -282,19 +271,6 @@ public sealed class DriveIndexManager : IDisposable
                 info.EntryCount = 0;
             }
         }
-    }
-
-    public void RecomputeFolderSizesIfEnabled()
-    {
-        if (!_settings.CalculateFolderSizes) return;
-        Task.Run(() =>
-        {
-            foreach (var snap in _snapshots.Values)
-            {
-                NtfsMftScanner.ComputeFolderSizes(snap);
-            }
-            IndexUpdated?.Invoke();
-        });
     }
 
     public int TotalIndexedCount

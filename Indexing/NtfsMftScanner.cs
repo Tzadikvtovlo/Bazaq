@@ -28,17 +28,66 @@ internal static class NtfsMftScanner
         public readonly ulong ParentFrn;
         public readonly string Name;
         public readonly bool IsDirectory;
+        public readonly bool IsHidden;
 
-        public RawRecord(ulong frn, ulong parentFrn, string name, bool isDirectory)
+        public RawRecord(ulong frn, ulong parentFrn, string name, bool isDirectory, bool isHidden)
         {
             Frn = frn;
             ParentFrn = parentFrn;
             Name = name;
             IsDirectory = isDirectory;
+            IsHidden = isHidden;
         }
     }
 
-    public static unsafe MftScanResult ScanDrive(char driveLetter, CancellationToken ct)
+    private readonly struct DirResolved
+    {
+        public readonly string Path;
+        public readonly bool IsHidden;
+        public readonly bool IsExcluded;
+
+        public DirResolved(string path, bool isHidden, bool isExcluded)
+        {
+            Path = path;
+            IsHidden = isHidden;
+            IsExcluded = isExcluded;
+        }
+    }
+
+    public static bool IsPathExcluded(string fullPath, string[] excludedNormalized)
+    {
+        if (excludedNormalized.Length == 0) return false;
+        for (int i = 0; i < excludedNormalized.Length; i++)
+        {
+            string ex = excludedNormalized[i];
+            if (fullPath.Equals(ex, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (fullPath.Length > ex.Length &&
+                fullPath.StartsWith(ex, StringComparison.OrdinalIgnoreCase) &&
+                fullPath[ex.Length] == '\\')
+                return true;
+        }
+        return false;
+    }
+
+    public static string[] NormalizeExcludedForDrive(IEnumerable<string> excludedFolders, char driveLetter)
+    {
+        var list = new List<string>();
+        foreach (string raw in excludedFolders)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string trimmed = raw.Trim().TrimEnd('\\');
+            if (trimmed.Length == 2 && trimmed[1] == ':') continue;
+            if (trimmed.Length >= 2 && trimmed[1] == ':')
+            {
+                if (char.ToUpperInvariant(trimmed[0]) == char.ToUpperInvariant(driveLetter))
+                    list.Add(trimmed);
+            }
+        }
+        return list.ToArray();
+    }
+
+    public static unsafe MftScanResult ScanDrive(char driveLetter, string[] excludedForDrive, CancellationToken ct)
     {
         string volumePath = $"\\\\.\\{driveLetter}:";
         using SafeFileHandle volumeHandle = Win32Native.CreateFileW(
@@ -135,7 +184,8 @@ internal static class NtfsMftScanner
                         if (name != "." && name != "..")
                         {
                             bool isDir = (attrs & Win32Native.FILE_ATTRIBUTE_DIRECTORY) != 0;
-                            var raw = new RawRecord(frn, parentFrn, name, isDir);
+                            bool isHidden = (attrs & Win32Native.FILE_ATTRIBUTE_HIDDEN) != 0;
+                            var raw = new RawRecord(frn, parentFrn, name, isDir, isHidden);
                             if (isDir)
                                 dirNodes[frn] = raw;
                             else
@@ -150,18 +200,17 @@ internal static class NtfsMftScanner
             }
         }
 
-        // Resolve full directory paths cleanly with interning per directory
         string rootPath = $"{driveLetter}:\\";
-        var dirPathCache = new Dictionary<ulong, string>(dirNodes.Count + 16);
+        var dirCache = new Dictionary<ulong, DirResolved>(dirNodes.Count + 16);
         var entries = new List<FileEntry>(dirNodes.Count + fileNodes.Count);
         var frnMap = new Dictionary<ulong, FileEntry>(dirNodes.Count + fileNodes.Count);
 
-        string? ResolveDirPath(ulong frn, int depth = 0)
+        DirResolved? ResolveDir(ulong frn, int depth = 0)
         {
             if ((frn & 0x0000FFFFFFFFFFFFUL) == 5UL)
-                return rootPath;
+                return new DirResolved(rootPath, false, false);
 
-            if (dirPathCache.TryGetValue(frn, out string? cached))
+            if (dirCache.TryGetValue(frn, out DirResolved cached))
                 return cached;
 
             if (depth > 128)
@@ -170,31 +219,46 @@ internal static class NtfsMftScanner
             if (!dirNodes.TryGetValue(frn, out RawRecord dirRec))
                 return null;
 
-            string? parentPath = ResolveDirPath(dirRec.ParentFrn, depth + 1);
-            if (parentPath is null)
+            DirResolved? parent = ResolveDir(dirRec.ParentFrn, depth + 1);
+            if (parent is null)
                 return null;
 
-            string fullDirPath = parentPath.EndsWith('\\')
-                ? string.Concat(parentPath, dirRec.Name)
-                : string.Concat(parentPath, "\\", dirRec.Name);
+            if (parent.Value.IsExcluded)
+            {
+                var excl = new DirResolved(string.Empty, true, true);
+                dirCache[frn] = excl;
+                return excl;
+            }
 
-            dirPathCache[frn] = fullDirPath;
-            return fullDirPath;
+            string fullDirPath = parent.Value.Path.EndsWith('\\')
+                ? string.Concat(parent.Value.Path, dirRec.Name)
+                : string.Concat(parent.Value.Path, "\\", dirRec.Name);
+
+            bool isExcl = IsPathExcluded(fullDirPath, excludedForDrive);
+            var resolved = new DirResolved(fullDirPath, dirRec.IsHidden || parent.Value.IsHidden, isExcl);
+            dirCache[frn] = resolved;
+            return resolved;
         }
 
         foreach (var kvp in dirNodes)
         {
             ct.ThrowIfCancellationRequested();
             RawRecord d = kvp.Value;
-            // Skip internal NTFS metafiles like $Extend directly under root if needed, keep user folders
             if ((d.ParentFrn & 0x0000FFFFFFFFFFFFUL) == 5UL && d.Name.StartsWith('$'))
                 continue;
 
-            string? parentPath = ResolveDirPath(d.ParentFrn);
-            if (parentPath is null)
+            DirResolved? parent = ResolveDir(d.ParentFrn);
+            if (parent is null || parent.Value.IsExcluded)
                 continue;
 
-            var entry = new FileEntry(d.Name, parentPath, -1, 0, d.Frn, true, driveLetter);
+            string dirFullPath = parent.Value.Path.EndsWith('\\')
+                ? string.Concat(parent.Value.Path, d.Name)
+                : string.Concat(parent.Value.Path, "\\", d.Name);
+            if (IsPathExcluded(dirFullPath, excludedForDrive))
+                continue;
+
+            bool hidden = d.IsHidden || parent.Value.IsHidden;
+            var entry = new FileEntry(d.Name, parent.Value.Path, -1, 0, d.Frn, true, driveLetter, hidden);
             entries.Add(entry);
             frnMap[d.Frn] = entry;
         }
@@ -205,11 +269,12 @@ internal static class NtfsMftScanner
             if ((f.ParentFrn & 0x0000FFFFFFFFFFFFUL) == 5UL && f.Name.StartsWith('$'))
                 continue;
 
-            string? parentPath = ResolveDirPath(f.ParentFrn);
-            if (parentPath is null)
+            DirResolved? parent = ResolveDir(f.ParentFrn);
+            if (parent is null || parent.Value.IsExcluded)
                 continue;
 
-            var entry = new FileEntry(f.Name, parentPath, -2, 0, f.Frn, false, driveLetter);
+            bool hidden = f.IsHidden || parent.Value.IsHidden;
+            var entry = new FileEntry(f.Name, parent.Value.Path, -2, 0, f.Frn, false, driveLetter, hidden);
             entries.Add(entry);
             frnMap[f.Frn] = entry;
         }
@@ -224,16 +289,44 @@ internal static class NtfsMftScanner
         };
     }
 
+    public static void EnrichEntriesOnDemand(IReadOnlyList<FileEntry> entries, CancellationToken ct)
+    {
+        var pending = new List<FileEntry>();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Size == -2 && !entries[i].IsDirectory)
+                pending.Add(entries[i]);
+        }
+        if (pending.Count == 0) return;
+
+        Parallel.ForEach(
+            pending,
+            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
+            entry =>
+            {
+                if (Win32Native.GetFileAttributesExW(entry.FullPath, 0, out var data))
+                {
+                    long ft = ((long)data.ftLastWriteTime.dwHighDateTime << 32) | (uint)data.ftLastWriteTime.dwLowDateTime;
+                    entry.LastModifiedUtcTicks = ft > 0 ? ft + 504911232000000000L : 0;
+                    entry.Size = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+                }
+                else
+                {
+                    entry.Size = 0;
+                }
+            });
+    }
+
     public static Task EnrichMetadataAsync(
         char driveLetter,
         FileEntry[] snapshot,
+        string[] excludedForDrive,
         bool calculateFolderSizes,
         CancellationToken ct,
         Action? onComplete = null)
     {
         return Task.Run(() =>
         {
-            // Group entries by interned DirectoryPath for O(1) folder lookup
             var byDir = new Dictionary<string, Dictionary<string, FileEntry>>(
                 Math.Max(1024, snapshot.Length / 10),
                 StringComparer.OrdinalIgnoreCase);
@@ -251,15 +344,13 @@ internal static class NtfsMftScanner
 
             string root = $"{driveLetter}:\\";
             var queue = new ConcurrentQueue<string>();
-            queue.Enqueue(root);
-
-            // Seed immediate top-level folders to parallelize nicely across SSD queues
             var topDirs = new List<string>();
-            ScanDirectoryMetadata(root, byDir, topDirs, ct);
+            ScanDirectoryMetadata(root, byDir, excludedForDrive, topDirs, ct);
             foreach (string td in topDirs)
                 queue.Enqueue(td);
 
-            int workers = Math.Clamp(Environment.ProcessorCount, 2, 6);
+            // Keep worker count gentle (2) so spinning HDDs do not thrash
+            int workers = 2;
             var tasks = new Task[workers];
             for (int i = 0; i < workers; i++)
             {
@@ -269,7 +360,7 @@ internal static class NtfsMftScanner
                     while (!ct.IsCancellationRequested && queue.TryDequeue(out string? dir))
                     {
                         localSubDirs.Clear();
-                        ScanDirectoryMetadata(dir, byDir, localSubDirs, ct);
+                        ScanDirectoryMetadata(dir, byDir, excludedForDrive, localSubDirs, ct);
                         foreach (string sub in localSubDirs)
                             queue.Enqueue(sub);
                     }
@@ -285,7 +376,6 @@ internal static class NtfsMftScanner
                 return;
             }
 
-            // Fill remaining unknown (-2) files to 0 if inaccessible (like System Volume Information)
             foreach (FileEntry e in snapshot)
             {
                 if (e.Size == -2)
@@ -314,39 +404,34 @@ internal static class NtfsMftScanner
             }
             else if (e.Size > 0)
             {
-                // Propagate up directory hierarchy
                 string? cur = e.DirectoryPath;
                 while (!string.IsNullOrEmpty(cur))
                 {
                     dirSizes.TryGetValue(cur, out long existing);
                     dirSizes[cur] = existing + e.Size;
 
-                    if (cur.Length <= 3) break; // "C:\"
+                    if (cur.Length <= 3) break;
                     int slash = cur.LastIndexOf('\\');
-                    if (slash <= 2)
-                        cur = cur[..3];
-                    else
-                        cur = cur[..slash];
+                    cur = slash <= 2 ? cur[..3] : cur[..slash];
                 }
             }
         }
 
         foreach (FileEntry d in dirEntries)
         {
-            if (dirSizes.TryGetValue(d.FullPath, out long sz))
-                d.Size = sz;
-            else
-                d.Size = 0;
+            d.Size = dirSizes.TryGetValue(d.FullPath, out long sz) ? sz : 0;
         }
     }
 
     private static unsafe void ScanDirectoryMetadata(
         string directoryPath,
         Dictionary<string, Dictionary<string, FileEntry>> byDir,
+        string[] excludedForDrive,
         List<string> subDirsOut,
         CancellationToken ct)
     {
         if (ct.IsCancellationRequested) return;
+        if (IsPathExcluded(directoryPath.TrimEnd('\\'), excludedForDrive)) return;
 
         string pattern = directoryPath.EndsWith('\\')
             ? string.Concat(directoryPath, "*")
@@ -386,9 +471,7 @@ internal static class NtfsMftScanner
                 {
                     entry.LastModifiedUtcTicks = utcTicks;
                     if (!isDir)
-                    {
                         entry.Size = ((long)findData.nFileSizeHigh << 32) | findData.nFileSizeLow;
-                    }
                 }
 
                 if (isDir && !isReparse)
@@ -396,7 +479,8 @@ internal static class NtfsMftScanner
                     string childPath = directoryPath.EndsWith('\\')
                         ? string.Concat(directoryPath, name)
                         : string.Concat(directoryPath, "\\", name);
-                    subDirsOut.Add(childPath);
+                    if (!IsPathExcluded(childPath, excludedForDrive))
+                        subDirsOut.Add(childPath);
                 }
             }
             while (Win32Native.FindNextFileW(hFind, out findData));

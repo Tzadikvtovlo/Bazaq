@@ -13,17 +13,17 @@ internal static class FastDirectoryScanner
     public static FileEntry[] ScanDrive(
         char driveLetter,
         bool isRemovable,
+        string[] excludedForDrive,
         bool calculateFolderSizes,
         CancellationToken ct)
     {
         string root = $"{driveLetter}:\\";
         var bag = new ConcurrentBag<FileEntry>();
-        var queue = new ConcurrentQueue<string>();
+        var queue = new ConcurrentQueue<(string Path, bool ParentHidden)>();
 
-        // Scan root synchronously first so we seed top-level subdirectories
         var rootEntries = new List<FileEntry>(64);
-        var topSubDirs = new List<string>(32);
-        ScanSingleDirectory(root, driveLetter, rootEntries, topSubDirs, ct);
+        var topSubDirs = new List<(string Path, bool ParentHidden)>(32);
+        ScanSingleDirectory(root, driveLetter, false, excludedForDrive, rootEntries, topSubDirs, ct);
         foreach (var e in rootEntries) bag.Add(e);
         foreach (var d in topSubDirs) queue.Enqueue(d);
 
@@ -37,12 +37,12 @@ internal static class FastDirectoryScanner
             tasks[i] = Task.Run(() =>
             {
                 var localEntries = new List<FileEntry>(64);
-                var localSubDirs = new List<string>(16);
-                while (!ct.IsCancellationRequested && queue.TryDequeue(out string? dir))
+                var localSubDirs = new List<(string Path, bool ParentHidden)>(16);
+                while (!ct.IsCancellationRequested && queue.TryDequeue(out var dir))
                 {
                     localEntries.Clear();
                     localSubDirs.Clear();
-                    ScanSingleDirectory(dir, driveLetter, localEntries, localSubDirs, ct);
+                    ScanSingleDirectory(dir.Path, driveLetter, dir.ParentHidden, excludedForDrive, localEntries, localSubDirs, ct);
                     foreach (var e in localEntries)
                         bag.Add(e);
                     foreach (var s in localSubDirs)
@@ -65,11 +65,14 @@ internal static class FastDirectoryScanner
     private static unsafe void ScanSingleDirectory(
         string directoryPath,
         char driveLetter,
+        bool parentHidden,
+        string[] excludedForDrive,
         List<FileEntry> entriesOut,
-        List<string> subDirsOut,
+        List<(string Path, bool ParentHidden)> subDirsOut,
         CancellationToken ct)
     {
         if (ct.IsCancellationRequested) return;
+        if (NtfsMftScanner.IsPathExcluded(directoryPath.TrimEnd('\\'), excludedForDrive)) return;
 
         string pattern = directoryPath.EndsWith('\\')
             ? string.Concat(directoryPath, "*")
@@ -98,6 +101,7 @@ internal static class FastDirectoryScanner
 
                 bool isDir = (findData.dwFileAttributes & Win32Native.FILE_ATTRIBUTE_DIRECTORY) != 0;
                 bool isReparse = (findData.dwFileAttributes & Win32Native.FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+                bool isHidden = parentHidden || (findData.dwFileAttributes & Win32Native.FILE_ATTRIBUTE_HIDDEN) != 0;
 
                 long fileTime = ((long)findData.ftLastWriteTime.dwHighDateTime << 32) |
                                 (uint)findData.ftLastWriteTime.dwLowDateTime;
@@ -106,14 +110,21 @@ internal static class FastDirectoryScanner
                     ? -1
                     : ((long)findData.nFileSizeHigh << 32) | findData.nFileSizeLow;
 
-                entriesOut.Add(new FileEntry(name, directoryPath, size, utcTicks, 0, isDir, driveLetter));
-
-                if (isDir && !isReparse)
+                if (isDir)
                 {
                     string childPath = directoryPath.EndsWith('\\')
                         ? string.Concat(directoryPath, name)
                         : string.Concat(directoryPath, "\\", name);
-                    subDirsOut.Add(childPath);
+                    if (NtfsMftScanner.IsPathExcluded(childPath, excludedForDrive))
+                        continue;
+
+                    entriesOut.Add(new FileEntry(name, directoryPath, size, utcTicks, 0, true, driveLetter, isHidden));
+                    if (!isReparse)
+                        subDirsOut.Add((childPath, isHidden));
+                }
+                else
+                {
+                    entriesOut.Add(new FileEntry(name, directoryPath, size, utcTicks, 0, false, driveLetter, isHidden));
                 }
             }
             while (Win32Native.FindNextFileW(hFind, out findData));

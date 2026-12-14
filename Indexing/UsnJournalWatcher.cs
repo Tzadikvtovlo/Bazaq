@@ -162,6 +162,7 @@ internal sealed class UsnJournalWatcher : IDisposable
                         {
                             string name = new string((char*)(rec + nameOffset), 0, nameLen / 2);
                             bool isDir = (attrs & Win32Native.FILE_ATTRIBUTE_DIRECTORY) != 0;
+                            bool isHidden = (attrs & Win32Native.FILE_ATTRIBUTE_HIDDEN) != 0;
 
                             if ((reason & Win32Native.USN_REASON_FILE_DELETE) != 0)
                             {
@@ -192,7 +193,7 @@ internal sealed class UsnJournalWatcher : IDisposable
                                         catch { }
                                     }
 
-                                    _frnMap[frn] = new FileEntry(name, parentDir, size, ticks, frn, isDir, _driveLetter);
+                                    _frnMap[frn] = new FileEntry(name, parentDir, size, ticks, frn, isDir, _driveLetter, isHidden || (parentDir != null && _frnMap.TryGetValue(parentFrn, out var pe) && pe.IsHidden));
                                     anyChange = true;
                                 }
                             }
