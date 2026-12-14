@@ -17,15 +17,16 @@ public sealed class AppSettings
     public bool SearchAsYouType { get; set; } = true;
     public bool ClearResultsWhenEmpty { get; set; } = true;
     public bool IncludeSubdirectories { get; set; } = true;
+    public bool IgnoreHiddenItems { get; set; } = false;
     public bool CalculateFolderSizes { get; set; } = false;
     public bool AutoIndexRemovableDrives { get; set; } = false;
     public bool WatchFixedNtfsDrives { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
+    public bool StartMinimizedOnStartup { get; set; } = true;
     public bool ShowTrayIcon { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
 
-    // Default global hotkey: Ctrl + ~ (OEM_3 = 0xC0, MOD_CONTROL = 0x0002)
     public uint HotKeyModifiers { get; set; } = 0x0002;
     public uint HotKeyVirtualKey { get; set; } = 0xC0;
     public bool EnableGlobalHotKey { get; set; } = true;
@@ -33,6 +34,7 @@ public sealed class AppSettings
     public ThemePreference Theme { get; set; } = ThemePreference.System;
     public int MaxResultsDisplay { get; set; } = 100_000;
     public List<char> ExcludedFixedDrives { get; set; } = new();
+    public List<string> ExcludedFolders { get; set; } = new();
 
     public double WindowWidth { get; set; } = 1120;
     public double WindowHeight { get; set; } = 720;
@@ -59,10 +61,7 @@ public sealed class AppSettings
                     return loaded;
             }
         }
-        catch
-        {
-            // Fall back to defaults on corrupted config
-        }
+        catch { }
         return new AppSettings();
     }
 
@@ -74,9 +73,6 @@ public sealed class AppSettings
             string json = JsonSerializer.Serialize(this, JsonOptions);
             File.WriteAllText(SettingsFilePath, json);
         }
-        catch
-        {
-            // Best-effort persistence
-        }
+        catch { }
     }
 }

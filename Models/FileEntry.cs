@@ -1,17 +1,31 @@
 using System;
-using System.IO;
 
 namespace Bazaq.Models;
 
 public sealed class FileEntry
 {
+    private byte _flags; // bit 0: IsDirectory, bit 1: IsHidden, bit 2: IsRemoved
+
     public string Name { get; set; }
     public string DirectoryPath { get; set; }
     public long Size { get; set; } // -1 = directory (uncomputed), -2 = pending metadata
     public long LastModifiedUtcTicks { get; set; } // 0 = unknown/pending
     public ulong Frn { get; set; }
-    public bool IsDirectory { get; }
     public char DriveLetter { get; }
+
+    public bool IsDirectory => (_flags & 1) != 0;
+
+    public bool IsHidden
+    {
+        get => (_flags & 2) != 0;
+        set { if (value) _flags |= 2; else _flags = (byte)(_flags & ~2); }
+    }
+
+    public bool IsRemoved
+    {
+        get => (_flags & 4) != 0;
+        set { if (value) _flags |= 4; else _flags = (byte)(_flags & ~4); }
+    }
 
     public FileEntry(
         string name,
@@ -20,15 +34,17 @@ public sealed class FileEntry
         long lastModifiedUtcTicks,
         ulong frn,
         bool isDirectory,
-        char driveLetter)
+        char driveLetter,
+        bool isHidden = false)
     {
         Name = name;
         DirectoryPath = directoryPath;
         Size = size;
         LastModifiedUtcTicks = lastModifiedUtcTicks;
         Frn = frn;
-        IsDirectory = isDirectory;
         DriveLetter = driveLetter;
+        if (isDirectory) _flags |= 1;
+        if (isHidden) _flags |= 2;
     }
 
     public string FullPath =>
