@@ -1,0 +1,931 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Bazaq.Helpers;
+using Bazaq.Indexing;
+using Bazaq.Models;
+using Bazaq.Native;
+using Bazaq.Search;
+using Microsoft.VisualBasic.FileIO;
+using Clipboard = System.Windows.Clipboard;
+using DataFormats = System.Windows.DataFormats;
+using DataObject = System.Windows.DataObject;
+using DragDrop = System.Windows.DragDrop;
+using DragDropEffects = System.Windows.DragDropEffects;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using MessageBox = System.Windows.MessageBox;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+using ListViewItem = System.Windows.Controls.ListViewItem;
+using Point = System.Windows.Point;
+using WinForms = System.Windows.Forms;
+
+namespace Bazaq.UI;
+
+public partial class MainWindow : Window
+{
+    private const int HotKeyId = 9001;
+
+    private readonly App _app;
+    private readonly AppSettings _settings;
+    private readonly DriveIndexManager _indexManager;
+
+    private HwndSource? _hwndSource;
+    private CancellationTokenSource? _searchDebounceCts;
+    private CancellationTokenSource? _searchRunCts;
+
+    private char _driveFilter = '\0';
+    private SortColumn _sortColumn = SortColumn.Name;
+    private bool _sortAscending = true;
+    private char _pendingBannerDriveLetter = '\0';
+    private bool _allowRealClose;
+    private bool _suppressInputEvents;
+
+    private Point _dragStartPoint;
+    private bool _isDragging;
+
+    public MainWindow(App app, AppSettings settings, DriveIndexManager indexManager)
+    {
+        InitializeComponent();
+
+        _app = app;
+        _settings = settings;
+        _indexManager = indexManager;
+
+        if (settings.WindowWidth >= 780) Width = settings.WindowWidth;
+        if (settings.WindowHeight >= 500) Height = settings.WindowHeight;
+
+        DrivesItemsControl.ItemsSource = _indexManager.Drives;
+
+        ElevateButton.Visibility = _indexManager.IsAdministrator ? Visibility.Collapsed : Visibility.Visible;
+        ModeBadgeText.Text = _indexManager.IsAdministrator
+            ? "מצב מנהל • NTFS MFT חי"
+            : "מצב רגיל • סריקה מהירה";
+
+        _suppressInputEvents = true;
+        SubdirsToggle.IsChecked = _settings.IncludeSubdirectories;
+        _suppressInputEvents = false;
+        UpdateSearchModeUi();
+
+        _indexManager.IndexUpdated += OnIndexUpdated;
+        _indexManager.RemovableDriveArrived += OnRemovableDriveArrived;
+        _indexManager.StatusMessage += OnStatusMessage;
+
+        Loaded += (_, _) => FocusSearchBox();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var helper = new WindowInteropHelper(this);
+        _hwndSource = HwndSource.FromHwnd(helper.Handle);
+        _hwndSource?.AddHook(WndProc);
+        RegisterConfiguredHotKey();
+    }
+
+    private void RegisterConfiguredHotKey()
+    {
+        if (_hwndSource is null) return;
+        Win32Native.UnregisterHotKey(_hwndSource.Handle, HotKeyId);
+
+        if (_settings.EnableGlobalHotKey && _settings.HotKeyModifiers != 0 && _settings.HotKeyVirtualKey != 0)
+        {
+            Win32Native.RegisterHotKey(
+                _hwndSource.Handle,
+                HotKeyId,
+                _settings.HotKeyModifiers | Win32Native.MOD_NOREPEAT,
+                _settings.HotKeyVirtualKey);
+        }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == Win32Native.WM_HOTKEY && wParam.ToInt32() == HotKeyId)
+        {
+            if (IsVisible && IsActive)
+            {
+                if (_settings.MinimizeToTray && _settings.ShowTrayIcon)
+                    Hide();
+                else
+                    WindowState = WindowState.Minimized;
+            }
+            else
+            {
+                _app.ShowMainWindow();
+            }
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        if (msg == Win32Native.WM_DEVICECHANGE)
+        {
+            int evt = wParam.ToInt32();
+            if (lParam != IntPtr.Zero &&
+                (evt == Win32Native.DBT_DEVICEARRIVAL ||
+                 evt == Win32Native.DBT_DEVICEQUERYREMOVE ||
+                 evt == Win32Native.DBT_DEVICEREMOVEPENDING ||
+                 evt == Win32Native.DBT_DEVICEREMOVECOMPLETE))
+            {
+                var hdr = Marshal.PtrToStructure<Win32Native.DEV_BROADCAST_HDR>(lParam);
+                if (hdr.dbch_devicetype == Win32Native.DBT_DEVTYP_VOLUME)
+                {
+                    var vol = Marshal.PtrToStructure<Win32Native.DEV_BROADCAST_VOLUME>(lParam);
+                    foreach (char letter in DecodeDriveLetters(vol.dbcv_unitmask))
+                    {
+                        if (evt == Win32Native.DBT_DEVICEQUERYREMOVE || evt == Win32Native.DBT_DEVICEREMOVEPENDING)
+                        {
+                            _indexManager.HandleDeviceQueryRemove(letter);
+                            if (_pendingBannerDriveLetter == letter)
+                                UsbBanner.Visibility = Visibility.Collapsed;
+                            handled = true;
+                            return new IntPtr(1); // Allow safe removal immediately
+                        }
+                        else if (evt == Win32Native.DBT_DEVICEARRIVAL)
+                        {
+                            Dispatcher.BeginInvoke(() => _indexManager.HandleDeviceArrival(letter));
+                        }
+                        else if (evt == Win32Native.DBT_DEVICEREMOVECOMPLETE)
+                        {
+                            Dispatcher.BeginInvoke(() =>
+                            {
+                                if (_pendingBannerDriveLetter == letter)
+                                    UsbBanner.Visibility = Visibility.Collapsed;
+                                if (_driveFilter == letter)
+                                    SetDriveFilter('\0');
+                                _indexManager.HandleDeviceRemoveComplete(letter);
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private static IEnumerable<char> DecodeDriveLetters(uint unitMask)
+    {
+        for (int i = 0; i < 26; i++)
+        {
+            if ((unitMask & (1u << i)) != 0)
+                yield return (char)('A' + i);
+        }
+    }
+
+    private void OnIndexUpdated()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            UpdateIdleStatus();
+            ScheduleSearch(immediate: true);
+        });
+    }
+
+    private void OnStatusMessage(string msg)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            StatusTextBlock.Text = msg;
+        });
+    }
+
+    private void OnRemovableDriveArrived(DriveStatusInfo drv)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _pendingBannerDriveLetter = drv.Letter;
+            UsbBannerText.Text = $"זוהה כונן נשלף {drv.DisplayTitle} — לחץ לסריקה מהירה (ללא נעילת הכונן בעת ניתוק)";
+            UsbBanner.Visibility = Visibility.Visible;
+        });
+    }
+
+    public void FocusSearchBox()
+    {
+        NameQueryBox.Focus();
+        NameQueryBox.SelectAll();
+    }
+
+    public void ForceClose()
+    {
+        _allowRealClose = true;
+        Close();
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (WindowState == WindowState.Minimized && _settings.MinimizeToTray && _settings.ShowTrayIcon)
+        {
+            Hide();
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _settings.WindowWidth = Width;
+        _settings.WindowHeight = Height;
+
+        if (!_allowRealClose && _settings.CloseToTray && _settings.ShowTrayIcon)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        if (_hwndSource is not null)
+        {
+            Win32Native.UnregisterHotKey(_hwndSource.Handle, HotKeyId);
+            _hwndSource.RemoveHook(WndProc);
+        }
+
+        if (!_allowRealClose)
+        {
+            base.OnClosing(e);
+            _app.ExitApplication();
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
+    private void UpdateSearchModeUi()
+    {
+        SearchNowButton.Visibility = _settings.SearchAsYouType ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UpdateIdleStatus()
+    {
+        int total = _indexManager.TotalIndexedCount;
+        int shown = ResultsListView.ItemsSource is FileEntry[] arr ? arr.Length : 0;
+        if (shown > 0)
+            StatusTextBlock.Text = $"מוצגות {shown:N0} תוצאות מתוך {total:N0} פריטים מאונדקסים";
+        else
+            StatusTextBlock.Text = $"מוכן • {total:N0} פריטים מאונדקסים";
+    }
+
+    // --- Search Execution ---
+
+    private void SearchInput_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressInputEvents) return;
+        if (_settings.SearchAsYouType)
+            ScheduleSearch(immediate: false);
+    }
+
+    private void SearchCombo_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressInputEvents || !IsLoaded) return;
+        if (_settings.SearchAsYouType)
+            ScheduleSearch(immediate: true);
+    }
+
+    private void OptionToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressInputEvents || !IsLoaded) return;
+        _settings.IncludeSubdirectories = SubdirsToggle.IsChecked == true;
+        ScheduleSearch(immediate: true);
+    }
+
+    private void SearchInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            ScheduleSearch(immediate: true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && ResultsListView.Items.Count > 0)
+        {
+            ResultsListView.SelectedIndex = 0;
+            ResultsListView.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            ClearAllFilters();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            FocusSearchBox();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            PathQueryBox.Focus();
+            PathQueryBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            ClearAllFilters();
+            e.Handled = true;
+        }
+    }
+
+    private void SearchNowButton_Click(object sender, RoutedEventArgs e) => ScheduleSearch(immediate: true);
+
+    private void ScheduleSearch(bool immediate)
+    {
+        _searchDebounceCts?.Cancel();
+        var debounceCts = new CancellationTokenSource();
+        _searchDebounceCts = debounceCts;
+
+        SearchQuery query = BuildSearchQuery();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!immediate)
+                    await Task.Delay(75, debounceCts.Token).ConfigureAwait(false);
+
+                if (debounceCts.Token.IsCancellationRequested) return;
+
+                _searchRunCts?.Cancel();
+                var runCts = new CancellationTokenSource();
+                _searchRunCts = runCts;
+
+                SearchResult res = SearchEngine.Execute(_indexManager, query, runCts.Token);
+                if (runCts.Token.IsCancellationRequested) return;
+
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    ResultsListView.ItemsSource = res.Items;
+
+                    if (!string.IsNullOrEmpty(res.ErrorMessage))
+                    {
+                        StatusTextBlock.Text = res.ErrorMessage;
+                    }
+                    else if (query.ClearWhenEmpty && query.IsEffectivelyEmpty)
+                    {
+                        StatusTextBlock.Text = $"מוכן • {_indexManager.TotalIndexedCount:N0} פריטים מאונדקסים";
+                    }
+                    else if (res.TotalMatches > res.Items.Length)
+                    {
+                        StatusTextBlock.Text = $"נמצאו {res.TotalMatches:N0} התאמות (מוצגות {res.Items.Length:N0} ראשונות • {res.ElapsedMs} מ\"ש)";
+                    }
+                    else
+                    {
+                        StatusTextBlock.Text = $"נמצאו {res.TotalMatches:N0} תוצאות ({res.ElapsedMs} מ\"ש)";
+                    }
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by newer search
+            }
+        });
+    }
+
+    private SearchQuery BuildSearchQuery()
+    {
+        var itemType = ItemTypeFilter.All;
+        if (ItemTypeCombo.SelectedItem is ComboBoxItem itItem &&
+            Enum.TryParse<ItemTypeFilter>(itItem.Tag?.ToString(), out var parsedType))
+            itemType = parsedType;
+
+        var sizeOp = SizeFilterOperator.None;
+        if (SizeOpCombo.SelectedItem is ComboBoxItem soItem &&
+            Enum.TryParse<SizeFilterOperator>(soItem.Tag?.ToString(), out var parsedOp))
+            sizeOp = parsedOp;
+
+        long sizeBytes = 0;
+        if (sizeOp != SizeFilterOperator.None &&
+            double.TryParse(SizeValueBox.Text.Trim(), out double rawNum) &&
+            rawNum >= 0)
+        {
+            long multiplier = 1;
+            if (SizeUnitCombo.SelectedItem is ComboBoxItem suItem &&
+                long.TryParse(suItem.Tag?.ToString(), out long mult))
+                multiplier = mult;
+
+            sizeBytes = (long)(rawNum * multiplier);
+        }
+        else if (sizeOp != SizeFilterOperator.None && string.IsNullOrWhiteSpace(SizeValueBox.Text))
+        {
+            sizeOp = SizeFilterOperator.None;
+        }
+
+        var cat = FileCategoryFilter.All;
+        if (CategoryCombo.SelectedItem is ComboBoxItem catItem &&
+            Enum.TryParse<FileCategoryFilter>(catItem.Tag?.ToString(), out var parsedCat))
+            cat = parsedCat;
+
+        return new SearchQuery
+        {
+            NameText = NameQueryBox.Text,
+            NameRegex = NameRegexToggle.IsChecked == true,
+            NameCaseSensitive = NameCaseToggle.IsChecked == true,
+            ItemType = itemType,
+            PathText = PathQueryBox.Text,
+            PathRegex = PathRegexToggle.IsChecked == true,
+            PathCaseSensitive = PathCaseToggle.IsChecked == true,
+            IncludeSubdirectories = SubdirsToggle.IsChecked == true,
+            SizeOp = sizeOp,
+            SizeBytes = sizeBytes,
+            Category = cat,
+            DriveFilter = _driveFilter,
+            SortBy = _sortColumn,
+            SortAscending = _sortAscending,
+            MaxResults = _settings.MaxResultsDisplay,
+            ClearWhenEmpty = _settings.ClearResultsWhenEmpty
+        };
+    }
+
+    // --- Header & Drive Actions ---
+
+    private void DriveChip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is DriveStatusInfo drv)
+        {
+            SetDriveFilter(_driveFilter == drv.Letter ? '\0' : drv.Letter);
+            ScheduleSearch(immediate: true);
+        }
+    }
+
+    private void SetDriveFilter(char letter)
+    {
+        _driveFilter = letter;
+        foreach (var d in _indexManager.Drives)
+            d.IsSelectedFilter = d.Letter == letter;
+    }
+
+    private void ScanDriveButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is FrameworkElement fe && fe.Tag is char letter)
+        {
+            if (_pendingBannerDriveLetter == letter)
+                UsbBanner.Visibility = Visibility.Collapsed;
+            _ = _indexManager.IndexDriveAsync(letter);
+        }
+    }
+
+    private void EjectDriveButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is FrameworkElement fe && fe.Tag is char letter)
+            EjectDriveWithFeedback(letter);
+    }
+
+    public void EjectDriveWithFeedback(char letter)
+    {
+        if (_pendingBannerDriveLetter == letter)
+            UsbBanner.Visibility = Visibility.Collapsed;
+        if (_driveFilter == letter)
+            SetDriveFilter('\0');
+
+        var res = _indexManager.EjectRemovableDrive(letter);
+        if (!res.Success)
+        {
+            MessageBox.Show(this, res.Message, "הוצאת כונן", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void UsbBannerScan_Click(object sender, RoutedEventArgs e)
+    {
+        UsbBanner.Visibility = Visibility.Collapsed;
+        if (_pendingBannerDriveLetter != '\0')
+            _ = _indexManager.IndexDriveAsync(_pendingBannerDriveLetter);
+    }
+
+    private void UsbBannerEject_Click(object sender, RoutedEventArgs e)
+    {
+        UsbBanner.Visibility = Visibility.Collapsed;
+        if (_pendingBannerDriveLetter != '\0')
+            EjectDriveWithFeedback(_pendingBannerDriveLetter);
+    }
+
+    private void UsbBannerDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        UsbBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void RefreshAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = _indexManager.IndexAllFixedDrivesAsync();
+    }
+
+    private void ElevateButton_Click(object sender, RoutedEventArgs e)
+    {
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exePath)) return;
+
+        try
+        {
+            // Release single-instance mutex gracefully by shutting down right after launching elevated instance
+            var psi = new ProcessStartInfo(exePath)
+            {
+                UseShellExecute = true,
+                Verb = "runas"
+            };
+            Process.Start(psi);
+            _app.ExitApplication();
+        }
+        catch
+        {
+            // User canceled UAC prompt
+        }
+    }
+
+    private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Theme = ThemeManager.IsCurrentlyDark ? ThemePreference.Light : ThemePreference.Dark;
+        ThemeManager.Apply(_settings.Theme);
+        _settings.Save();
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettingsDialog();
+
+    public void OpenSettingsDialog()
+    {
+        var dlg = new SettingsWindow(_settings, _indexManager) { Owner = this };
+        if (dlg.ShowDialog() == true)
+        {
+            _app.TrayManager?.SetVisible(_settings.ShowTrayIcon);
+            UpdateSearchModeUi();
+
+            if (dlg.ThemeChanged)
+                ThemeManager.Apply(_settings.Theme);
+
+            if (dlg.HotKeyChanged)
+                RegisterConfiguredHotKey();
+
+            if (dlg.DrivesSelectionChanged)
+            {
+                foreach (char excl in _settings.ExcludedFixedDrives)
+                    _indexManager.ReleaseDriveResources(excl, removeEntries: true);
+                _ = _indexManager.IndexAllFixedDrivesAsync();
+            }
+
+            ScheduleSearch(immediate: true);
+        }
+    }
+
+    // --- Filter Buttons ---
+
+    private void ClearNameButton_Click(object sender, RoutedEventArgs e)
+    {
+        NameQueryBox.Clear();
+        NameQueryBox.Focus();
+    }
+
+    private void ClearPathButton_Click(object sender, RoutedEventArgs e)
+    {
+        PathQueryBox.Clear();
+        PathQueryBox.Focus();
+    }
+
+    private void ClearAllButton_Click(object sender, RoutedEventArgs e) => ClearAllFilters();
+
+    private void ClearAllFilters()
+    {
+        _suppressInputEvents = true;
+        NameQueryBox.Clear();
+        PathQueryBox.Clear();
+        SizeValueBox.Clear();
+        ItemTypeCombo.SelectedIndex = 0;
+        SizeOpCombo.SelectedIndex = 0;
+        CategoryCombo.SelectedIndex = 0;
+        SetDriveFilter('\0');
+        _suppressInputEvents = false;
+
+        ScheduleSearch(immediate: true);
+        NameQueryBox.Focus();
+    }
+
+    private void BrowseFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        using var fbd = new WinForms.FolderBrowserDialog
+        {
+            Description = "בחר תיקייה לסינון החיפוש",
+            UseDescriptionForTitle = true
+        };
+        if (Directory.Exists(PathQueryBox.Text.Trim()))
+            fbd.SelectedPath = PathQueryBox.Text.Trim();
+
+        if (fbd.ShowDialog() == WinForms.DialogResult.OK)
+        {
+            PathQueryBox.Text = fbd.SelectedPath;
+            ScheduleSearch(immediate: true);
+        }
+    }
+
+    // --- Sorting ---
+
+    private void GridViewColumnHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is GridViewColumnHeader header && header.Tag is string tagStr)
+        {
+            if (Enum.TryParse<SortColumn>(tagStr, out var col))
+            {
+                if (_sortColumn == col)
+                    _sortAscending = !_sortAscending;
+                else
+                {
+                    _sortColumn = col;
+                    _sortAscending = true;
+                }
+                ScheduleSearch(immediate: true);
+            }
+        }
+    }
+
+    // --- Results Interaction, Context Menu & Drag/Drop ---
+
+    private FileEntry[] GetSelectedEntries() =>
+        ResultsListView.SelectedItems.OfType<FileEntry>().ToArray();
+
+    private void ResultsListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            // Ignore double clicks on headers or empty space
+            DependencyObject? cur = dep;
+            while (cur is not null && cur is not ListViewItem)
+            {
+                if (cur is GridViewColumnHeader) return;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+            if (cur is ListViewItem)
+                OpenSelectedEntries();
+        }
+    }
+
+    private void ResultsListView_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            OpenContainingFolder();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            OpenSelectedEntries();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.C && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            CopyFullPaths();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CopyFilesToClipboard();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2)
+        {
+            RenameSelectedEntry();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            DeleteSelectedEntries();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Alt)
+        {
+            ShowProperties();
+            e.Handled = true;
+        }
+    }
+
+    private void ResultsListView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(null);
+        _isDragging = false;
+    }
+
+    private void ResultsListView_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _isDragging) return;
+
+        Point current = e.GetPosition(null);
+        Vector diff = _dragStartPoint - current;
+
+        if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
+            Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
+        {
+            var selected = GetSelectedEntries();
+            if (selected.Length == 0) return;
+
+            // Ensure mouse is over a ListViewItem (not scrollbar or header)
+            DependencyObject? dep = e.OriginalSource as DependencyObject;
+            bool overItem = false;
+            while (dep is not null)
+            {
+                if (dep is ListViewItem) { overItem = true; break; }
+                dep = VisualTreeHelper.GetParent(dep);
+            }
+            if (!overItem) return;
+
+            string[] paths = selected.Select(x => x.FullPath).Where(p => File.Exists(p) || Directory.Exists(p)).ToArray();
+            if (paths.Length == 0) return;
+
+            _isDragging = true;
+            try
+            {
+                var data = new DataObject(DataFormats.FileDrop, paths);
+                DragDrop.DoDragDrop(ResultsListView, data, DragDropEffects.Copy | DragDropEffects.Move);
+            }
+            catch { }
+            finally
+            {
+                _isDragging = false;
+            }
+        }
+    }
+
+    private void ResultsContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (ResultsListView.SelectedItems.Count == 0)
+            ResultsContextMenu.IsOpen = false;
+    }
+
+    private void CtxOpen_Click(object sender, RoutedEventArgs e) => OpenSelectedEntries();
+    private void CtxOpenFolder_Click(object sender, RoutedEventArgs e) => OpenContainingFolder();
+    private void CtxCopyFiles_Click(object sender, RoutedEventArgs e) => CopyFilesToClipboard();
+    private void CtxCopyFullPath_Click(object sender, RoutedEventArgs e) => CopyFullPaths();
+    private void CtxCopyFileName_Click(object sender, RoutedEventArgs e) => CopyFileNames();
+    private void CtxCopyFolderPath_Click(object sender, RoutedEventArgs e) => CopyFolderPaths();
+    private void CtxRename_Click(object sender, RoutedEventArgs e) => RenameSelectedEntry();
+    private void CtxDelete_Click(object sender, RoutedEventArgs e) => DeleteSelectedEntries();
+    private void CtxProperties_Click(object sender, RoutedEventArgs e) => ShowProperties();
+
+    private void OpenSelectedEntries()
+    {
+        foreach (FileEntry entry in GetSelectedEntries().Take(5))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(entry.FullPath) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"לא ניתן לפתוח את \"{entry.Name}\":\n{ex.Message}", "שגיאה", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+
+    private void OpenContainingFolder()
+    {
+        FileEntry? entry = GetSelectedEntries().FirstOrDefault();
+        if (entry is null) return;
+
+        try
+        {
+            Process.Start("explorer.exe", $"/select,\"{entry.FullPath}\"");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "שגיאה", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void CopyFilesToClipboard()
+    {
+        var paths = GetSelectedEntries().Select(e => e.FullPath).ToArray();
+        if (paths.Length == 0) return;
+
+        var col = new StringCollection();
+        col.AddRange(paths);
+        Clipboard.SetFileDropList(col);
+        StatusTextBlock.Text = $"הועתקו {paths.Length} פריטים ללוח";
+    }
+
+    private void CopyFullPaths()
+    {
+        var paths = GetSelectedEntries().Select(e => e.FullPath).ToArray();
+        if (paths.Length == 0) return;
+        Clipboard.SetText(string.Join(Environment.NewLine, paths));
+        StatusTextBlock.Text = "הנתיב המלא הועתק ללוח";
+    }
+
+    private void CopyFileNames()
+    {
+        var names = GetSelectedEntries().Select(e => e.Name).ToArray();
+        if (names.Length == 0) return;
+        Clipboard.SetText(string.Join(Environment.NewLine, names));
+        StatusTextBlock.Text = "שם הקובץ הועתק ללוח";
+    }
+
+    private void CopyFolderPaths()
+    {
+        var dirs = GetSelectedEntries().Select(e => e.DirectoryPath).Distinct().ToArray();
+        if (dirs.Length == 0) return;
+        Clipboard.SetText(string.Join(Environment.NewLine, dirs));
+        StatusTextBlock.Text = "נתיב התיקייה הועתק ללוח";
+    }
+
+    private void RenameSelectedEntry()
+    {
+        FileEntry? entry = GetSelectedEntries().FirstOrDefault();
+        if (entry is null) return;
+
+        var dlg = new RenameDialog(entry.Name) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.NewName == entry.Name) return;
+
+        string oldFull = entry.FullPath;
+        string newFull = entry.DirectoryPath.EndsWith('\\')
+            ? string.Concat(entry.DirectoryPath, dlg.NewName)
+            : string.Concat(entry.DirectoryPath, "\\", dlg.NewName);
+
+        try
+        {
+            if (entry.IsDirectory)
+                Directory.Move(oldFull, newFull);
+            else
+                File.Move(oldFull, newFull);
+
+            entry.Name = dlg.NewName;
+            ScheduleSearch(immediate: true);
+            StatusTextBlock.Text = $"השם שונה ל־{dlg.NewName}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"שינוי השם נכשל:\n{ex.Message}", "שגיאה", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DeleteSelectedEntries()
+    {
+        var selected = GetSelectedEntries();
+        if (selected.Length == 0) return;
+
+        string prompt = selected.Length == 1
+            ? $"האם להעביר את \"{selected[0].Name}\" לסל המיחזור?"
+            : $"האם להעביר {selected.Length} פריטים נבחרים לסל המיחזור?";
+
+        if (MessageBox.Show(this, prompt, "מחיקה לסל המיחזור", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        int deleted = 0;
+        foreach (FileEntry entry in selected)
+        {
+            try
+            {
+                if (entry.IsDirectory && Directory.Exists(entry.FullPath))
+                {
+                    FileSystem.DeleteDirectory(entry.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                    deleted++;
+                }
+                else if (!entry.IsDirectory && File.Exists(entry.FullPath))
+                {
+                    FileSystem.DeleteFile(entry.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                    deleted++;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"שגיאה במחיקת \"{entry.Name}\":\n{ex.Message}", "שגיאה", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        if (deleted > 0)
+        {
+            // Refresh affected drives if not watched by USN
+            foreach (char ltr in selected.Select(s => s.DriveLetter).Distinct())
+            {
+                var drv = _indexManager.Drives.FirstOrDefault(d => d.Letter == ltr);
+                if (drv is not null && !drv.IsWatching)
+                    _ = _indexManager.IndexDriveAsync(ltr);
+            }
+            StatusTextBlock.Text = $"הועברו {deleted} פריטים לסל המיחזור";
+        }
+    }
+
+    private void ShowProperties()
+    {
+        FileEntry? entry = GetSelectedEntries().FirstOrDefault();
+        if (entry is null) return;
+
+        var sei = new Win32Native.SHELLEXECUTEINFOW
+        {
+            cbSize = Marshal.SizeOf<Win32Native.SHELLEXECUTEINFOW>(),
+            fMask = Win32Native.SEE_MASK_INVOKEIDLIST,
+            hwnd = new WindowInteropHelper(this).Handle,
+            lpVerb = "properties",
+            lpFile = entry.FullPath,
+            nShow = 1
+        };
+        Win32Native.ShellExecuteExW(ref sei);
+    }
+}

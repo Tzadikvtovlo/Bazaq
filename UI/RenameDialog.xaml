@@ -1,0 +1,33 @@
+<Window x:Class="Bazaq.UI.RenameDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="שינוי שם"
+        Width="420"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource BgWindow}"
+        Foreground="{DynamicResource TextPrimary}">
+    <StackPanel Margin="18">
+        <TextBlock Text="הזן שם חדש:" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBox x:Name="NameTextBox"
+                 Style="{StaticResource ModernTextBoxStyle}"
+                 FlowDirection="LeftToRight"
+                 TextAlignment="Left"
+                 Margin="0,0,0,14"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+            <Button Content="אישור"
+                    Style="{StaticResource AccentButtonStyle}"
+                    IsDefault="True"
+                    Width="90"
+                    Margin="0,0,8,0"
+                    Click="OkButton_Click"/>
+            <Button Content="ביטול"
+                    Style="{StaticResource ModernButtonStyle}"
+                    IsCancel="True"
+                    Width="80"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
