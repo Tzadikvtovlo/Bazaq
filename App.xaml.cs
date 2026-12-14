@@ -58,6 +58,11 @@ public partial class App : System.Windows.Application
                 ShowMainWindow();
                 _mainWindow.OpenSettingsDialog();
             }),
+            checkUpdatesAction: () => Dispatcher.Invoke(() =>
+            {
+                ShowMainWindow();
+                _ = UpdateChecker.CheckForUpdatesInteractiveAsync(_mainWindow);
+            }),
             ejectDriveAction: ltr => Dispatcher.Invoke(() => _mainWindow.EjectDriveWithFeedback(ltr)),
             exitAction: () => Dispatcher.Invoke(ExitApplication));
 
@@ -71,7 +76,6 @@ public partial class App : System.Windows.Application
 
         if (startMinimized && Settings.ShowTrayIcon)
         {
-            // Ensure HWND is created so global hotkey and WM_DEVICECHANGE work even while hidden
             _mainWindow.Show();
             _mainWindow.Hide();
         }
@@ -80,7 +84,6 @@ public partial class App : System.Windows.Application
             _mainWindow.Show();
         }
 
-        // Kick off initial background indexing immediately
         _ = IndexManager.IndexAllFixedDrivesAsync();
     }
 
