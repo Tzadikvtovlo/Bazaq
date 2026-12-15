@@ -84,7 +84,7 @@ public partial class App : System.Windows.Application
             _mainWindow.Show();
         }
 
-        _ = IndexManager.IndexAllFixedDrivesAsync();
+        _ = IndexManager.StartupIndexAsync();
     }
 
     private void StartShowSignalListener()
@@ -131,6 +131,7 @@ public partial class App : System.Windows.Application
         _isExiting = true;
 
         Settings.Save();
+        IndexManager.SaveAllCaches();
         TrayManager?.Dispose();
         IndexManager.Dispose();
         _mainWindow?.ForceClose();
