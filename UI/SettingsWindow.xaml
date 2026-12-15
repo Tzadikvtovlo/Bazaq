@@ -26,7 +26,21 @@
                     <CheckBox x:Name="ClearWhenEmptyCheck" Content="נקה תוצאות כשכל שדות החיפוש ריקים" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="IgnoreHiddenCheck" Content="התעלם מקבצים ותיקיות מוסתרים (Hidden)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="CalcFolderSizesCheck" Content="חשב גדלי תיקיות (מוסיף שלב חישוב בסיום הסריקה)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
-                    <CheckBox x:Name="WatchNtfsCheck" Content="מעקב חי אחר שינויים בכונני NTFS קבועים (USN Journal)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="WatchNtfsCheck" Content="מעקב חי אחר שינויים בכונני NTFS קבועים (USN Journal)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="ClearCacheBtn"
+                                DockPanel.Dock="Right"
+                                Content="נקה מטמון"
+                                Style="{StaticResource ModernButtonStyle}"
+                                Padding="9,3"
+                                FontSize="12"
+                                ToolTip="מחק את קבצי המטמון השמורים בדיסק"
+                                Click="ClearCacheButton_Click"/>
+                        <CheckBox x:Name="EnableIndexCacheCheck"
+                                  VerticalAlignment="Center"
+                                  Content="שמור מטמון אינדקס בדיסק להפעלה מיידית (כוננים קבועים)"
+                                  Foreground="{DynamicResource TextPrimary}"/>
+                    </DockPanel>
 
                     <Grid>
                         <Grid.ColumnDefinitions>

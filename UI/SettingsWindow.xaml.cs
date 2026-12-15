@@ -47,6 +47,8 @@ public partial class SettingsWindow : Window
         IgnoreHiddenCheck.IsChecked = _settings.IgnoreHiddenItems;
         CalcFolderSizesCheck.IsChecked = _settings.CalculateFolderSizes;
         WatchNtfsCheck.IsChecked = _settings.WatchFixedNtfsDrives;
+        EnableIndexCacheCheck.IsChecked = _settings.EnableIndexCache;
+        UpdateClearCacheButtonLabel();
         AutoIndexUsbCheck.IsChecked = _settings.AutoIndexRemovableDrives;
 
         StartWithWindowsCheck.IsChecked = _settings.StartWithWindows;
@@ -132,6 +134,21 @@ public partial class SettingsWindow : Window
             ExcludedFoldersList.Items.Remove(selected);
     }
 
+    private void UpdateClearCacheButtonLabel()
+    {
+        long bytes = IndexCacheManager.GetTotalCacheSizeBytes();
+        ClearCacheBtn.Content = bytes > 0
+            ? $"נקה מטמון ({FileEntry.FormatSize(bytes)})"
+            : "נקה מטמון";
+        ClearCacheBtn.IsEnabled = bytes > 0;
+    }
+
+    private void ClearCacheButton_Click(object sender, RoutedEventArgs e)
+    {
+        IndexCacheManager.ClearAll();
+        UpdateClearCacheButtonLabel();
+    }
+
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesBtn.IsEnabled = false;
@@ -196,6 +213,10 @@ public partial class SettingsWindow : Window
         _settings.IgnoreHiddenItems = IgnoreHiddenCheck.IsChecked == true;
         _settings.CalculateFolderSizes = CalcFolderSizesCheck.IsChecked == true;
         _settings.WatchFixedNtfsDrives = WatchNtfsCheck.IsChecked == true;
+        bool prevCache = _settings.EnableIndexCache;
+        _settings.EnableIndexCache = EnableIndexCacheCheck.IsChecked == true;
+        if (prevCache && !_settings.EnableIndexCache)
+            IndexCacheManager.ClearAll();
         _settings.AutoIndexRemovableDrives = AutoIndexUsbCheck.IsChecked == true;
 
         _settings.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
