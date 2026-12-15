@@ -14,7 +14,7 @@ public static class UpdateChecker
     private const string RepoReleasesPage = "https://github.com/Tzadikvtovlo/Bazaq/releases";
 
     public static Version CurrentVersion =>
-        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 1, 0, 0);
+        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 1, 1, 0);
 
     public static string CurrentVersionDisplay =>
         $"v{CurrentVersion.Major}.{CurrentVersion.Minor}.{Math.Max(0, CurrentVersion.Build)}";
