@@ -242,7 +242,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             _pendingBannerDriveLetter = drv.Letter;
-            UsbBannerText.Text = $"זוהה כונן נשלף {drv.DisplayTitle} — לחץ לסריקה מהירה (ללא נעילת הכונן בעת ניתוק)";
+            UsbBannerText.Text = $"זוהה כונן חיצוני / נשלף {drv.DisplayTitle} — לחץ לסריקה מהירה (ללא נעילת הכונן בעת ניתוק)";
             UsbBanner.Visibility = Visibility.Visible;
         });
     }
@@ -650,6 +650,56 @@ public partial class MainWindow : Window
     {
         InvalidateFilterCache();
         _ = _indexManager.IndexAllFixedDrivesAsync();
+    }
+
+    private void RefreshDropdownButton_Click(object sender, RoutedEventArgs e)
+    {
+        _indexManager.RefreshDrivesList();
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            FlowDirection = System.Windows.FlowDirection.RightToLeft,
+            PlacementTarget = RefreshDropdownButton,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+
+        var allItem = new System.Windows.Controls.MenuItem
+        {
+            Header = "רענן הכל (כוננים פעילים)",
+            FontWeight = FontWeights.SemiBold
+        };
+        allItem.Click += (_, _) =>
+        {
+            InvalidateFilterCache();
+            _ = _indexManager.IndexAllFixedDrivesAsync();
+        };
+        menu.Items.Add(allItem);
+
+        if (_indexManager.Drives.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var drv in _indexManager.Drives)
+            {
+                string kindTag = drv.IsRemovable ? "חיצוני / USB" : "פנימי";
+                string statusTag = drv.IsScanning
+                    ? "סורק..."
+                    : (drv.IsIndexed ? $"{drv.EntryCount:N0} פריטים" : "לא נסרק");
+                var item = new System.Windows.Controls.MenuItem
+                {
+                    Header = $"{drv.DisplayTitle}  •  {kindTag} ({statusTag})"
+                };
+                char letter = drv.Letter;
+                item.Click += (_, _) =>
+                {
+                    if (_pendingBannerDriveLetter == letter)
+                        UsbBanner.Visibility = Visibility.Collapsed;
+                    InvalidateFilterCache();
+                    _ = _indexManager.IndexDriveAsync(letter);
+                };
+                menu.Items.Add(item);
+            }
+        }
+
+        menu.IsOpen = true;
     }
 
     private void ElevateButton_Click(object sender, RoutedEventArgs e)

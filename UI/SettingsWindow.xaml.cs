@@ -82,7 +82,10 @@ public partial class SettingsWindow : Window
 
         FixedDrivesPanel.Children.Clear();
         _driveCheckBoxes.Clear();
-        foreach (var di in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
+        foreach (var di in DriveInfo.GetDrives().Where(d =>
+            d.IsReady &&
+            d.DriveType == DriveType.Fixed &&
+            !Bazaq.Indexing.SafeEjectHelper.IsUsbOrRemovableDrive(char.ToUpperInvariant(d.Name[0]), d.DriveType)))
         {
             char ltr = char.ToUpperInvariant(di.Name[0]);
             var cb = new CheckBox

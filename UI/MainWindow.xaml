@@ -331,12 +331,33 @@
                         Margin="0,0,6,0"
                         ToolTip="הפעל מחדש בהרשאות מנהל לסריקת NTFS MFT מיידית ומעקב חי"
                         Click="ElevateButton_Click"/>
-                <Button x:Name="RefreshAllButton"
-                        Content="רענן הכל"
-                        Style="{StaticResource ModernButtonStyle}"
-                        Margin="0,0,6,0"
-                        ToolTip="סרוק מחדש את כל הכוננים"
-                        Click="RefreshAllButton_Click"/>
+                <!-- Split Refresh Button (Refresh All + Per-Drive Dropdown) -->
+                <Border Background="{DynamicResource BgSurface}"
+                        BorderBrush="{DynamicResource BorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Margin="0,0,6,0">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="RefreshAllButton"
+                                Content="רענן הכל"
+                                Style="{StaticResource ModernButtonStyle}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="10,5,7,5"
+                                ToolTip="סרוק מחדש את כל הכוננים"
+                                Click="RefreshAllButton_Click"/>
+                        <Border Width="1" Background="{DynamicResource BorderSubtle}" Margin="0,4"/>
+                        <Button x:Name="RefreshDropdownButton"
+                                Content="▾"
+                                Style="{StaticResource ModernButtonStyle}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="6,5"
+                                FontSize="11"
+                                ToolTip="בחר כונן ספציפי לסריקה או לרענון"
+                                Click="RefreshDropdownButton_Click"/>
+                    </StackPanel>
+                </Border>
                 <Button x:Name="ThemeToggleButton"
                         Content="ערכת נושא"
                         Style="{StaticResource ModernButtonStyle}"
