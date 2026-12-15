@@ -97,6 +97,48 @@ public sealed class DriveIndexManager : IDisposable
         }
     }
 
+    public async Task StartupIndexAsync()
+    {
+        RefreshDrivesList();
+
+        if (_settings.EnableIndexCache)
+        {
+            var fixedDrives = Drives
+                .Where(d => !d.IsRemovable && !_settings.ExcludedFixedDrives.Contains(d.Letter))
+                .ToList();
+
+            if (fixedDrives.Count > 0)
+            {
+                var sw = Stopwatch.StartNew();
+                bool anyLoaded = false;
+
+                await Task.Run(() =>
+                {
+                    foreach (var d in fixedDrives)
+                    {
+                        string[] excl = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, d.Letter);
+                        if (IndexCacheManager.TryLoadDrive(d.Letter, excl, _settings.CalculateFolderSizes, out FileEntry[] cached, out _))
+                        {
+                            _snapshots[d.Letter] = cached;
+                            d.EntryCount = cached.Length;
+                            d.IsIndexed = true;
+                            anyLoaded = true;
+                        }
+                    }
+                }).ConfigureAwait(false);
+
+                sw.Stop();
+                if (anyLoaded)
+                {
+                    IndexUpdated?.Invoke();
+                    StatusMessage?.Invoke($"נטענו {TotalIndexedCount:N0} פריטים ממטמון תוך {sw.ElapsedMilliseconds:N0} מ\"ש — מסנכרן ברקע...");
+                }
+            }
+        }
+
+        await IndexAllFixedDrivesAsync().ConfigureAwait(false);
+    }
+
     public async Task IndexAllFixedDrivesAsync()
     {
         RefreshDrivesList();
@@ -174,13 +216,27 @@ public sealed class DriveIndexManager : IDisposable
                         info.IsWatching = true;
                     }
 
+                    if (!info.IsRemovable && _settings.EnableIndexCache)
+                    {
+                        _ = Task.Run(() => IndexCacheManager.SaveDrive(
+                            driveLetter, mft.Entries, excludedForDrive, _settings.CalculateFolderSizes));
+                    }
+
                     _ = NtfsMftScanner.EnrichMetadataAsync(
                         driveLetter,
                         mft.Entries,
                         excludedForDrive,
                         _settings.CalculateFolderSizes,
                         cts.Token,
-                        () => MetadataEnriched?.Invoke());
+                        () =>
+                        {
+                            MetadataEnriched?.Invoke();
+                            if (!info.IsRemovable && _settings.EnableIndexCache && !cts.IsCancellationRequested)
+                            {
+                                IndexCacheManager.SaveDrive(
+                                    driveLetter, mft.Entries, excludedForDrive, _settings.CalculateFolderSizes);
+                            }
+                        });
 
                     return;
                 }
@@ -208,6 +264,12 @@ public sealed class DriveIndexManager : IDisposable
 
             IndexUpdated?.Invoke();
             StatusMessage?.Invoke($"כונן {driveLetter}: נסרק ({entries.Length:N0} פריטים תוך {sw.ElapsedMilliseconds:N0} מ\"ש) — מוכן לחיפוש ולניתוק בטוח");
+
+            if (!info.IsRemovable && _settings.EnableIndexCache)
+            {
+                _ = Task.Run(() => IndexCacheManager.SaveDrive(
+                    driveLetter, entries, excludedForDrive, _settings.CalculateFolderSizes));
+            }
         }
         catch (OperationCanceledException)
         {
@@ -311,6 +373,21 @@ public sealed class DriveIndexManager : IDisposable
     }
 
     public IEnumerable<KeyValuePair<char, FileEntry[]>> GetSnapshots() => _snapshots;
+
+    public void SaveAllCaches()
+    {
+        if (!_settings.EnableIndexCache)
+            return;
+
+        foreach (var d in Drives.Where(x => !x.IsRemovable && x.IsIndexed).ToList())
+        {
+            if (_snapshots.TryGetValue(d.Letter, out var entries) && entries.Length > 0)
+            {
+                string[] excl = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, d.Letter);
+                IndexCacheManager.SaveDrive(d.Letter, entries, excl, _settings.CalculateFolderSizes);
+            }
+        }
+    }
 
     public void Dispose()
     {
