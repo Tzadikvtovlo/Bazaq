@@ -1,8 +1,11 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using Bazaq.Indexing;
+using Bazaq.Native;
 using WinForms = System.Windows.Forms;
 
 namespace Bazaq.Helpers;
@@ -10,6 +13,7 @@ namespace Bazaq.Helpers;
 public sealed class TrayIconManager : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
+    private readonly Icon? _balloonIcon;
     private readonly DriveIndexManager _indexManager;
     private readonly Action _showWindowAction;
     private readonly Action _refreshAction;
@@ -37,6 +41,7 @@ public sealed class TrayIconManager : IDisposable
         _exitAction = exitAction;
 
         Icon? appIcon = LoadAppIcon();
+        _balloonIcon = LoadBalloonIcon();
         _notifyIcon = new WinForms.NotifyIcon
         {
             Text = "בזק — חיפוש קבצים מהיר",
@@ -73,6 +78,22 @@ public sealed class TrayIconManager : IDisposable
         catch { }
 
         return null;
+    }
+
+    private static Icon? LoadBalloonIcon()
+    {
+        try
+        {
+            var streamInfo = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Bazaq.ico"));
+            if (streamInfo is not null)
+            {
+                using var s = streamInfo.Stream;
+                return new Icon(s, new System.Drawing.Size(64, 64));
+            }
+        }
+        catch { }
+
+        return LoadAppIcon();
     }
 
     private void BuildContextMenu()
@@ -146,7 +167,10 @@ public sealed class TrayIconManager : IDisposable
                 temporarilyShown = true;
             }
 
-            _notifyIcon.ShowBalloonTip(durationMs, title, message, WinForms.ToolTipIcon.Info);
+            if (!TryShowCustomIconBalloon(title, message, durationMs))
+            {
+                _notifyIcon.ShowBalloonTip(durationMs, title, message, WinForms.ToolTipIcon.None);
+            }
 
             if (temporarilyShown)
             {
@@ -166,9 +190,42 @@ public sealed class TrayIconManager : IDisposable
         catch { }
     }
 
+    private bool TryShowCustomIconBalloon(string title, string message, int durationMs)
+    {
+        try
+        {
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            object? idObj = typeof(WinForms.NotifyIcon).GetField("id", flags)?.GetValue(_notifyIcon);
+            object? winObj = typeof(WinForms.NotifyIcon).GetField("window", flags)?.GetValue(_notifyIcon);
+            if (idObj is not int uid || winObj is not WinForms.NativeWindow nw || nw.Handle == IntPtr.Zero)
+                return false;
+
+            IntPtr hBalloon = (_balloonIcon ?? _notifyIcon.Icon)?.Handle ?? IntPtr.Zero;
+            var nid = new Win32Native.NOTIFYICONDATAW
+            {
+                cbSize = (uint)Marshal.SizeOf<Win32Native.NOTIFYICONDATAW>(),
+                hWnd = nw.Handle,
+                uID = (uint)uid,
+                uFlags = Win32Native.NIF_INFO,
+                szInfoTitle = title.Length > 63 ? title[..63] : title,
+                szInfo = message.Length > 255 ? message[..255] : message,
+                uTimeoutOrVersion = (uint)durationMs,
+                dwInfoFlags = Win32Native.NIIF_USER | Win32Native.NIIF_LARGE_ICON,
+                hBalloonIcon = hBalloon
+            };
+
+            return Win32Native.Shell_NotifyIconW(Win32Native.NIM_MODIFY, ref nid);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public void Dispose()
     {
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
+        _balloonIcon?.Dispose();
     }
 }
