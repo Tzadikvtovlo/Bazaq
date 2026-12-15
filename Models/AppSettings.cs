@@ -21,6 +21,7 @@ public sealed class AppSettings
     public bool CalculateFolderSizes { get; set; } = false;
     public bool AutoIndexRemovableDrives { get; set; } = false;
     public bool WatchFixedNtfsDrives { get; set; } = true;
+    public bool EnableIndexCache { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
     public bool StartMinimizedOnStartup { get; set; } = true;
     public bool ShowTrayIcon { get; set; } = true;

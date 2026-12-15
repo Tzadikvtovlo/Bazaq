@@ -66,7 +66,8 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
     {
         get
         {
-            if (IsScanning) return "סורק...";
+            if (IsScanning)
+                return IsIndexed ? $"{EntryCount:N0} (מעדכן...)" : "סורק...";
             if (!IsIndexed) return IsRemovable ? "לא נסרק" : "ממתין";
             return $"{EntryCount:N0} פריטים";
         }
