@@ -18,7 +18,8 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
     public string VolumeLabel { get; set; } = string.Empty;
     public string FileSystem { get; set; } = string.Empty;
     public DriveType DriveType { get; set; }
-    public bool IsRemovable => DriveType == DriveType.Removable;
+    public bool IsUsbBus { get; set; }
+    public bool IsRemovable => DriveType == DriveType.Removable || IsUsbBus;
 
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(VolumeLabel)
