@@ -617,14 +617,27 @@ public partial class MainWindow : Window
 
     public void EjectDriveWithFeedback(char letter)
     {
-        if (_pendingBannerDriveLetter == letter)
+        char upper = char.ToUpperInvariant(letter);
+        string driveTitle = _indexManager.Drives
+            .FirstOrDefault(d => d.Letter == upper)?.DisplayTitle ?? $"{upper}:";
+
+        if (_pendingBannerDriveLetter == upper)
             UsbBanner.Visibility = Visibility.Collapsed;
-        if (_driveFilter == letter)
+        if (_driveFilter == upper)
             SetDriveFilter('\0');
 
-        var res = _indexManager.EjectRemovableDrive(letter);
-        if (!res.Success)
+        var res = _indexManager.EjectRemovableDrive(upper);
+        if (res.Success)
+        {
+            _app.TrayManager?.ShowBriefPushNotification(
+                "ניתן להוציא את החומרה בבטחה",
+                $"הכונן {driveTitle} נותק בבטחה ומוכן להוצאה מהמחשב.",
+                3500);
+        }
+        else
+        {
             MessageBox.Show(this, res.Message, "הוצאת כונן", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void UsbBannerScan_Click(object sender, RoutedEventArgs e)
