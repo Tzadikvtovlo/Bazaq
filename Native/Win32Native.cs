@@ -26,6 +26,8 @@ internal static class Win32Native
     public const uint FSCTL_DISMOUNT_VOLUME = 0x00090020;
     public const uint IOCTL_STORAGE_EJECT_MEDIA = 0x002D4808;
     public const uint IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x002D1080;
+    public const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    public const byte StorageBusTypeUsb = 0x07;
 
     public const int ERROR_HANDLE_EOF = 38;
     public const int ERROR_JOURNAL_ENTRY_DELETED = 1181;
@@ -120,6 +122,31 @@ internal static class Win32Native
         public uint DeviceType;
         public uint DeviceNumber;
         public uint PartitionNumber;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STORAGE_PROPERTY_QUERY
+    {
+        public uint PropertyId;
+        public uint QueryType;
+        public uint AdditionalParameters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STORAGE_DEVICE_DESCRIPTOR_HEADER
+    {
+        public uint Version;
+        public uint Size;
+        public byte DeviceType;
+        public byte DeviceTypeModifier;
+        public byte RemovableMedia;
+        public byte CommandQueueing;
+        public uint VendorIdOffset;
+        public uint ProductIdOffset;
+        public uint ProductRevisionOffset;
+        public uint SerialNumberOffset;
+        public uint BusType;
+        public uint RawPropertiesLength;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -232,6 +259,17 @@ internal static class Win32Native
         IntPtr lpInBuffer,
         int nInBufferSize,
         out STORAGE_DEVICE_NUMBER lpOutBuffer,
+        int nOutBufferSize,
+        out int lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool DeviceIoControl(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        ref STORAGE_PROPERTY_QUERY lpInBuffer,
+        int nInBufferSize,
+        IntPtr lpOutBuffer,
         int nOutBufferSize,
         out int lpBytesReturned,
         IntPtr lpOverlapped);
