@@ -56,6 +56,8 @@ public sealed class SearchQuery
     public bool PathRegex { get; init; }
     public bool PathCaseSensitive { get; init; }
     public bool IncludeSubdirectories { get; init; } = true;
+    public bool IgnoreHidden { get; init; }
+    public string[] ExcludedFolders { get; init; } = Array.Empty<string>();
 
     public SizeFilterOperator SizeOp { get; init; } = SizeFilterOperator.None;
     public long SizeBytes { get; init; }
@@ -79,10 +81,110 @@ public sealed class SearchQuery
 
 public sealed class SearchResult
 {
-    public required FileEntry[] Items { get; init; }
+    public required FileEntry[] DisplayItems { get; init; }
+    public required FileEntry[] AllMatches { get; init; }
     public int TotalMatches { get; init; }
     public long ElapsedMs { get; init; }
     public string? ErrorMessage { get; init; }
+}
+
+internal readonly struct FastPattern
+{
+    private enum Kind { Contains, Suffix, Prefix, Exact, Glob }
+
+    private readonly Kind _kind;
+    private readonly string _text;
+    private readonly StringComparison _comp;
+
+    public FastPattern(string rawToken, StringComparison comp)
+    {
+        _comp = comp;
+        bool hasWild = rawToken.Contains('*') || rawToken.Contains('?');
+        if (!hasWild)
+        {
+            _kind = Kind.Contains;
+            _text = rawToken;
+            return;
+        }
+
+        if (!rawToken.Contains('?'))
+        {
+            int firstStar = rawToken.IndexOf('*');
+            int lastStar = rawToken.LastIndexOf('*');
+
+            if (firstStar == 0 && lastStar == 0)
+            {
+                _kind = Kind.Suffix;
+                _text = rawToken.Substring(1);
+                return;
+            }
+            if (firstStar == rawToken.Length - 1 && lastStar == rawToken.Length - 1)
+            {
+                _kind = Kind.Prefix;
+                _text = rawToken.Substring(0, rawToken.Length - 1);
+                return;
+            }
+            if (firstStar == 0 && lastStar == rawToken.Length - 1 && rawToken.IndexOf('*', 1) == lastStar)
+            {
+                _kind = Kind.Contains;
+                _text = rawToken.Substring(1, rawToken.Length - 2);
+                return;
+            }
+        }
+
+        _kind = Kind.Glob;
+        _text = rawToken;
+    }
+
+    public bool IsMatch(string input)
+    {
+        return _kind switch
+        {
+            Kind.Contains => input.Contains(_text, _comp),
+            Kind.Suffix => input.EndsWith(_text, _comp),
+            Kind.Prefix => input.StartsWith(_text, _comp),
+            Kind.Exact => input.Equals(_text, _comp),
+            _ => MatchGlobSpan(input.AsSpan(), _text.AsSpan(), _comp == StringComparison.Ordinal)
+        };
+    }
+
+    private static bool MatchGlobSpan(ReadOnlySpan<char> text, ReadOnlySpan<char> pat, bool caseSensitive)
+    {
+        int ti = 0, pi = 0, starIdx = -1, matchIdx = 0;
+        while (ti < text.Length)
+        {
+            if (pi < pat.Length && (pat[pi] == '?' || CharsEqual(text[ti], pat[pi], caseSensitive)))
+            {
+                ti++;
+                pi++;
+            }
+            else if (pi < pat.Length && pat[pi] == '*')
+            {
+                starIdx = pi;
+                matchIdx = ti;
+                pi++;
+            }
+            else if (starIdx != -1)
+            {
+                pi = starIdx + 1;
+                matchIdx++;
+                ti = matchIdx;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        while (pi < pat.Length && pat[pi] == '*') pi++;
+        return pi == pat.Length;
+    }
+
+    private static bool CharsEqual(char a, char b, bool caseSensitive)
+    {
+        if (a == b) return true;
+        if (caseSensitive) return false;
+        return char.ToUpperInvariant(a) == char.ToUpperInvariant(b);
+    }
 }
 
 public static class SearchEngine
@@ -106,17 +208,26 @@ public static class SearchEngine
 
         if (query.ClearWhenEmpty && query.IsEffectivelyEmpty)
         {
-            return new SearchResult { Items = Array.Empty<FileEntry>(), TotalMatches = 0, ElapsedMs = 0 };
+            return new SearchResult
+            {
+                DisplayItems = Array.Empty<FileEntry>(),
+                AllMatches = Array.Empty<FileEntry>(),
+                TotalMatches = 0,
+                ElapsedMs = 0
+            };
         }
 
+        StringComparison nameComp = query.NameCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        StringComparison pathComp = query.PathCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
         Regex? nameRegex = null;
-        string[]? nameTokens = null;
+        FastPattern[]? namePatterns = null;
         if (!string.IsNullOrWhiteSpace(query.NameText))
         {
-            var regexOpts = RegexOptions.Compiled | RegexOptions.CultureInvariant |
-                            (query.NameCaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
             if (query.NameRegex)
             {
+                var regexOpts = RegexOptions.Compiled | RegexOptions.CultureInvariant |
+                                (query.NameCaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
                 try
                 {
                     nameRegex = new Regex(query.NameText, regexOpts, TimeSpan.FromMilliseconds(250));
@@ -125,26 +236,28 @@ public static class SearchEngine
                 {
                     return new SearchResult
                     {
-                        Items = Array.Empty<FileEntry>(),
+                        DisplayItems = Array.Empty<FileEntry>(),
+                        AllMatches = Array.Empty<FileEntry>(),
                         TotalMatches = 0,
                         ElapsedMs = 0,
                         ErrorMessage = $"ביטוי רגולרי לא תקין בשם: {ex.Message}"
                     };
                 }
             }
-            else if (query.NameText.Contains('*') || query.NameText.Contains('?'))
-            {
-                string pat = WildcardToRegex(query.NameText.Trim());
-                nameRegex = new Regex(pat, regexOpts, TimeSpan.FromMilliseconds(250));
-            }
             else
             {
-                nameTokens = query.NameText.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                string[] tokens = query.NameText.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (tokens.Length > 0)
+                {
+                    namePatterns = new FastPattern[tokens.Length];
+                    for (int i = 0; i < tokens.Length; i++)
+                        namePatterns[i] = new FastPattern(tokens[i], nameComp);
+                }
             }
         }
 
         Regex? pathRegex = null;
-        string[]? pathTokens = null;
+        FastPattern[]? pathPatterns = null;
         string? exactDirTarget = null;
         if (!string.IsNullOrWhiteSpace(query.PathText))
         {
@@ -161,7 +274,8 @@ public static class SearchEngine
                 {
                     return new SearchResult
                     {
-                        Items = Array.Empty<FileEntry>(),
+                        DisplayItems = Array.Empty<FileEntry>(),
+                        AllMatches = Array.Empty<FileEntry>(),
                         TotalMatches = 0,
                         ElapsedMs = 0,
                         ErrorMessage = $"ביטוי רגולרי לא תקין בנתיב: {ex.Message}"
@@ -174,24 +288,21 @@ public static class SearchEngine
             {
                 exactDirTarget = trimmedPath.Length > 3 ? trimmedPath.TrimEnd('\\') : $"{char.ToUpperInvariant(trimmedPath[0])}:\\";
             }
-            else if (trimmedPath.Contains('*') || trimmedPath.Contains('?'))
-            {
-                var regexOpts = RegexOptions.Compiled | RegexOptions.CultureInvariant |
-                                (query.PathCaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
-                pathRegex = new Regex(WildcardToRegex(trimmedPath), regexOpts, TimeSpan.FromMilliseconds(250));
-            }
             else
             {
-                pathTokens = trimmedPath.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                string[] tokens = trimmedPath.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (tokens.Length > 0)
+                {
+                    pathPatterns = new FastPattern[tokens.Length];
+                    for (int i = 0; i < tokens.Length; i++)
+                        pathPatterns[i] = new FastPattern(tokens[i], pathComp);
+                }
             }
         }
         else if (!query.IncludeSubdirectories && query.DriveFilter != '\0')
         {
             exactDirTarget = $"{query.DriveFilter}:\\";
         }
-
-        StringComparison nameComp = query.NameCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        StringComparison pathComp = query.PathCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
         var snapshots = manager.GetSnapshots()
             .Where(kv => query.DriveFilter == '\0' || kv.Key == query.DriveFilter)
@@ -200,8 +311,18 @@ public static class SearchEngine
 
         if (snapshots.Length == 0)
         {
-            return new SearchResult { Items = Array.Empty<FileEntry>(), TotalMatches = 0, ElapsedMs = sw.ElapsedMilliseconds };
+            return new SearchResult
+            {
+                DisplayItems = Array.Empty<FileEntry>(),
+                AllMatches = Array.Empty<FileEntry>(),
+                TotalMatches = 0,
+                ElapsedMs = sw.ElapsedMilliseconds
+            };
         }
+
+        string[] excluded = query.ExcludedFolders;
+        bool hasExcluded = excluded.Length > 0;
+        bool ignoreHidden = query.IgnoreHidden;
 
         var localMatches = new ConcurrentBag<List<FileEntry>>();
         int totalMatched = 0;
@@ -239,18 +360,40 @@ public static class SearchEngine
 
         ct.ThrowIfCancellationRequested();
 
-        var combined = new List<FileEntry>(Math.Min(totalMatched, query.MaxResults + 1024));
+        var combined = new FileEntry[totalMatched];
+        int copyOffset = 0;
         foreach (var chunk in localMatches)
         {
-            combined.AddRange(chunk);
+            chunk.CopyTo(combined, copyOffset);
+            copyOffset += chunk.Count;
         }
 
-        FileEntry[] sorted = SortAndCap(combined, query.SortBy, query.SortAscending, query.MaxResults);
+        // If user explicitly filters by Size or sorts by Size/Date and any matched entries still have -2, resolve them on demand!
+        if ((query.SizeOp != SizeFilterOperator.None || query.SortBy == SortColumn.Size || query.SortBy == SortColumn.DateModified) &&
+            combined.Length <= 15_000)
+        {
+            NtfsMftScanner.EnrichEntriesOnDemand(combined, ct);
+        }
+
+        if (query.SizeOp != SizeFilterOperator.None && combined.Length > 0)
+        {
+            var sizeFiltered = new List<FileEntry>(combined.Length);
+            for (int i = 0; i < combined.Length; i++)
+            {
+                if (MatchesSize(combined[i], query.SizeOp, query.SizeBytes))
+                    sizeFiltered.Add(combined[i]);
+            }
+            combined = sizeFiltered.ToArray();
+            totalMatched = combined.Length;
+        }
+
+        FileEntry[] sortedDisplay = SortAndCap(combined, query.SortBy, query.SortAscending, query.MaxResults);
         sw.Stop();
 
         return new SearchResult
         {
-            Items = sorted,
+            DisplayItems = sortedDisplay,
+            AllMatches = combined,
             TotalMatches = totalMatched,
             ElapsedMs = sw.ElapsedMilliseconds
         };
@@ -263,37 +406,21 @@ public static class SearchEngine
                     token.ThrowIfCancellationRequested();
 
                 FileEntry entry = arr[i];
+                if (entry.IsRemoved) continue;
+                if (ignoreHidden && entry.IsHidden) continue;
 
-                // 1. Item type filter
                 if (query.ItemType == ItemTypeFilter.FilesOnly && entry.IsDirectory) continue;
                 if (query.ItemType == ItemTypeFilter.FoldersOnly && !entry.IsDirectory) continue;
 
-                // 2. Category filter
                 if (query.Category != FileCategoryFilter.All && !MatchesCategory(entry, query.Category))
                     continue;
 
-                // 3. Size filter
-                if (query.SizeOp != SizeFilterOperator.None && !MatchesSize(entry, query.SizeOp, query.SizeBytes))
-                    continue;
-
-                // 4. Name filter
-                if (nameRegex is not null)
-                {
-                    try
-                    {
-                        if (!nameRegex.IsMatch(entry.Name)) continue;
-                    }
-                    catch (RegexMatchTimeoutException)
-                    {
-                        continue;
-                    }
-                }
-                else if (nameTokens is not null)
+                if (namePatterns is not null)
                 {
                     bool allOk = true;
-                    for (int t = 0; t < nameTokens.Length; t++)
+                    for (int p = 0; p < namePatterns.Length; p++)
                     {
-                        if (!entry.Name.Contains(nameTokens[t], nameComp))
+                        if (!namePatterns[p].IsMatch(entry.Name))
                         {
                             allOk = false;
                             break;
@@ -301,36 +428,44 @@ public static class SearchEngine
                     }
                     if (!allOk) continue;
                 }
+                else if (nameRegex is not null)
+                {
+                    try { if (!nameRegex.IsMatch(entry.Name)) continue; }
+                    catch (RegexMatchTimeoutException) { continue; }
+                }
 
-                // 5. Path filter
                 if (exactDirTarget is not null)
                 {
                     if (!entry.DirectoryPath.Equals(exactDirTarget, pathComp))
                         continue;
                 }
-                else if (pathRegex is not null)
-                {
-                    try
-                    {
-                        if (!pathRegex.IsMatch(entry.DirectoryPath)) continue;
-                    }
-                    catch (RegexMatchTimeoutException)
-                    {
-                        continue;
-                    }
-                }
-                else if (pathTokens is not null)
+                else if (pathPatterns is not null)
                 {
                     bool allOk = true;
-                    for (int t = 0; t < pathTokens.Length; t++)
+                    for (int p = 0; p < pathPatterns.Length; p++)
                     {
-                        if (!entry.DirectoryPath.Contains(pathTokens[t], pathComp))
+                        if (!pathPatterns[p].IsMatch(entry.DirectoryPath))
                         {
                             allOk = false;
                             break;
                         }
                     }
                     if (!allOk) continue;
+                }
+                else if (pathRegex is not null)
+                {
+                    try { if (!pathRegex.IsMatch(entry.DirectoryPath)) continue; }
+                    catch (RegexMatchTimeoutException) { continue; }
+                }
+
+                if (hasExcluded && IsExcludedRuntime(entry, excluded))
+                    continue;
+
+                if (query.SizeOp != SizeFilterOperator.None)
+                {
+                    if (entry.IsDirectory) continue;
+                    if (entry.Size >= 0 && !MatchesSize(entry, query.SizeOp, query.SizeBytes))
+                        continue;
                 }
 
                 output.Add(entry);
@@ -338,20 +473,39 @@ public static class SearchEngine
         }
     }
 
+    private static bool IsExcludedRuntime(FileEntry entry, string[] excluded)
+    {
+        for (int i = 0; i < excluded.Length; i++)
+        {
+            string ex = excluded[i];
+            if (entry.DirectoryPath.Equals(ex, StringComparison.OrdinalIgnoreCase) ||
+                (entry.DirectoryPath.Length > ex.Length &&
+                 entry.DirectoryPath.StartsWith(ex, StringComparison.OrdinalIgnoreCase) &&
+                 entry.DirectoryPath[ex.Length] == '\\'))
+            {
+                return true;
+            }
+            if (entry.IsDirectory && entry.FullPath.Equals(ex, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     private static bool MatchesCategory(FileEntry entry, FileCategoryFilter cat)
     {
         if (entry.IsDirectory) return false;
-        string ext = entry.ExtensionSpan.ToString();
-        if (string.IsNullOrEmpty(ext)) return false;
+        ReadOnlySpan<char> ext = entry.ExtensionSpan;
+        if (ext.IsEmpty) return false;
+        string extStr = ext.ToString();
 
         return cat switch
         {
-            FileCategoryFilter.Documents => DocumentExts.Contains(ext),
-            FileCategoryFilter.Images => ImageExts.Contains(ext),
-            FileCategoryFilter.Audio => AudioExts.Contains(ext),
-            FileCategoryFilter.Video => VideoExts.Contains(ext),
-            FileCategoryFilter.Archives => ArchiveExts.Contains(ext),
-            FileCategoryFilter.Programs => ProgramExts.Contains(ext),
+            FileCategoryFilter.Documents => DocumentExts.Contains(extStr),
+            FileCategoryFilter.Images => ImageExts.Contains(extStr),
+            FileCategoryFilter.Audio => AudioExts.Contains(extStr),
+            FileCategoryFilter.Video => VideoExts.Contains(extStr),
+            FileCategoryFilter.Archives => ArchiveExts.Contains(extStr),
+            FileCategoryFilter.Programs => ProgramExts.Contains(extStr),
             _ => true
         };
     }
@@ -369,9 +523,12 @@ public static class SearchEngine
         };
     }
 
-    private static FileEntry[] SortAndCap(List<FileEntry> list, SortColumn sortBy, bool asc, int maxResults)
+    public static FileEntry[] SortAndCap(FileEntry[] items, SortColumn sortBy, bool asc, int maxResults)
     {
-        if (list.Count == 0) return Array.Empty<FileEntry>();
+        if (items.Length == 0) return Array.Empty<FileEntry>();
+
+        var copy = new FileEntry[items.Length];
+        Array.Copy(items, copy, items.Length);
 
         Comparison<FileEntry> cmp = sortBy switch
         {
@@ -386,14 +543,18 @@ public static class SearchEngine
                 long sa = a.Size < 0 ? -1 : a.Size;
                 long sb = b.Size < 0 ? -1 : b.Size;
                 int c = sa.CompareTo(sb);
-                if (c == 0) c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-                return asc ? c : -c;
+                if (c != 0) return asc ? c : -c;
+                return asc
+                    ? string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase)
+                    : string.Compare(b.Name, a.Name, StringComparison.OrdinalIgnoreCase);
             },
             SortColumn.DateModified => (a, b) =>
             {
                 int c = a.LastModifiedUtcTicks.CompareTo(b.LastModifiedUtcTicks);
-                if (c == 0) c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-                return asc ? c : -c;
+                if (c != 0) return asc ? c : -c;
+                return asc
+                    ? string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase)
+                    : string.Compare(b.Name, a.Name, StringComparison.OrdinalIgnoreCase);
             },
             SortColumn.Extension => (a, b) =>
             {
@@ -403,27 +564,18 @@ public static class SearchEngine
             },
             _ => (a, b) =>
             {
-                // Directories naturally first when sorting by name ascending, or pure alphabetical
                 int c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
                 return asc ? c : -c;
             }
         };
 
-        list.Sort(cmp);
+        Array.Sort(copy, cmp);
 
-        if (list.Count <= maxResults)
-            return list.ToArray();
+        if (copy.Length <= maxResults)
+            return copy;
 
         var capped = new FileEntry[maxResults];
-        list.CopyTo(0, capped, 0, maxResults);
+        Array.Copy(copy, capped, maxResults);
         return capped;
-    }
-
-    private static string WildcardToRegex(string wildcard)
-    {
-        string escaped = Regex.Escape(wildcard)
-            .Replace("\\*", ".*")
-            .Replace("\\?", ".");
-        return $"^{escaped}$";
     }
 }
