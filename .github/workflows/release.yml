@@ -278,3 +278,143 @@ jobs:
           files: |
             artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe
             artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe
+name: Build & Release Installer
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'app.manifest'
+      - 'Bazaq.csproj'
+      - 'packaging/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'גרסה מפורשת לפרסום (לדוגמה 1.1.0, אופציונלי)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version from manifest & csproj
+        id: ver
+        shell: pwsh
+        run: |
+          function Parse-Ver([string]$raw) {
+            $clean = $raw.Trim().TrimStart('v', 'V')
+            if ($clean -match '^(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$') {
+              return [pscustomobject]@{
+                Major = [int]$Matches[1]
+                Minor = [int]$Matches[2]
+                Patch = [int]$Matches[3]
+                Text  = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+                Obj   = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])"
+              }
+            }
+            return $null
+          }
+
+          $chosen = $null
+          $ref = '${{ github.ref }}'
+          $inputVer = '${{ inputs.version }}'
+
+          if (-not [string]::IsNullOrWhiteSpace($inputVer)) {
+            $chosen = Parse-Ver $inputVer
+            if (-not $chosen) { throw "Invalid explicit version: $inputVer" }
+          } else {
+            [xml]$csproj = Get-Content 'Bazaq.csproj' -Raw -Encoding UTF8
+            $csVerStr = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+            $csVer = if ($csVerStr) { Parse-Ver $csVerStr } else { $null }
+
+            [xml]$manifest = Get-Content 'app.manifest' -Raw -Encoding UTF8
+            $mfVerStr = $manifest.assembly.assemblyIdentity.version
+            $mfVer = if ($mfVerStr) { Parse-Ver $mfVerStr } else { $null }
+
+            if ($csVer -and $mfVer) {
+              $chosen = if ($mfVer.Obj -gt $csVer.Obj) { $mfVer } else { $csVer }
+            } elseif ($csVer) {
+              $chosen = $csVer
+            } elseif ($mfVer) {
+              $chosen = $mfVer
+            } else {
+              throw 'Could not determine version from Bazaq.csproj or app.manifest'
+            }
+          }
+
+          $tag = "v$($chosen.Text)"
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          Write-Host "Resolved version: $($chosen.Text) (tag: $tag, commit: $sha)"
+          "version=$($chosen.Text)" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+
+      - name: Restore & Build Release
+        shell: pwsh
+        run: |
+          dotnet restore Bazaq.csproj
+          dotnet build Bazaq.csproj -c Release --no-restore -p:Version=${{ steps.ver.outputs.version }}
+
+      - name: Publish Single-File Portable EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts/portable -Force | Out-Null
+          dotnet publish Bazaq.csproj -c Release -r win-x64 `
+            -p:PublishSingleFile=true `
+            --no-self-contained `
+            -p:Version=${{ steps.ver.outputs.version }} `
+            -o artifacts/portable
+          Copy-Item artifacts/portable/Bazaq.exe "artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe" -Force
+
+      - name: Build Installer EXE (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $issPath = (Resolve-Path 'packaging/BazaqSetup.iss').Path
+          [IO.File]::WriteAllText($issPath, [IO.File]::ReadAllText($issPath), [Text.UTF8Encoding]::new($true))
+
+          $exePath = (Resolve-Path 'artifacts/portable/Bazaq.exe').Path
+          $iconPath = (Resolve-Path 'Assets/Bazaq.ico').Path
+          $outDir = (Resolve-Path 'artifacts').Path
+
+          & $iscc $issPath `
+            "/DAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DExePath=$exePath" `
+            "/DIconPath=$iconPath" `
+            "/DOutputDir=$outDir"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "בזק ${{ steps.ver.outputs.tag }}"
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            גרסה `${{ steps.ver.outputs.tag }}` (קומיט `${{ steps.ver.outputs.sha }}`).
+
+            ### הורדות זמינות:
+            - **קובץ התקנה (`Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe`)**: התקנה מסודרת ל־Windows עם קיצורי דרך והסרה מלוח הבקרה.
+            - **גרסה ניידת (`Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe`)**: קובץ EXE יחיד להרצה ישירה מכל תיקייה או דיסק־און־קי ללא התקנה.
+
+            > דורש Windows 10 / 11 (x64) ו־[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).
+          files: |
+            artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe
+            artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe
