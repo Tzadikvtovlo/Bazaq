@@ -17,6 +17,7 @@ public sealed class TrayIconManager : IDisposable
     private readonly Action _checkUpdatesAction;
     private readonly Action<char> _ejectDriveAction;
     private readonly Action _exitAction;
+    private bool _desiredVisible;
 
     public TrayIconManager(
         DriveIndexManager indexManager,
@@ -128,7 +129,42 @@ public sealed class TrayIconManager : IDisposable
         _notifyIcon.ContextMenuStrip = menu;
     }
 
-    public void SetVisible(bool visible) => _notifyIcon.Visible = visible;
+    public void SetVisible(bool visible)
+    {
+        _desiredVisible = visible;
+        _notifyIcon.Visible = visible;
+    }
+
+    public void ShowBriefPushNotification(string title, string message, int durationMs = 3500)
+    {
+        try
+        {
+            bool temporarilyShown = false;
+            if (!_notifyIcon.Visible)
+            {
+                _notifyIcon.Visible = true;
+                temporarilyShown = true;
+            }
+
+            _notifyIcon.ShowBalloonTip(durationMs, title, message, WinForms.ToolTipIcon.Info);
+
+            if (temporarilyShown)
+            {
+                var hideTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(Math.Max(durationMs, 5500))
+                };
+                hideTimer.Tick += (_, _) =>
+                {
+                    hideTimer.Stop();
+                    if (!_desiredVisible)
+                        _notifyIcon.Visible = false;
+                };
+                hideTimer.Start();
+            }
+        }
+        catch { }
+    }
 
     public void Dispose()
     {
