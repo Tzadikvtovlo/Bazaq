@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.3"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef ExePath
   #define ExePath "..\artifacts\portable\Bazaq.exe"
