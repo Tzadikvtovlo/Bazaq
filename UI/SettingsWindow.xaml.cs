@@ -10,6 +10,7 @@ using Bazaq.Indexing;
 using Bazaq.Models;
 using Bazaq.Native;
 using CheckBox = System.Windows.Controls.CheckBox;
+using WinForms = System.Windows.Forms;
 
 namespace Bazaq.UI;
 
@@ -35,6 +36,7 @@ public partial class SettingsWindow : Window
         _capturedModifiers = settings.HotKeyModifiers;
         _capturedVk = settings.HotKeyVirtualKey;
 
+        VersionText.Text = $"בזק {UpdateChecker.CurrentVersionDisplay}";
         LoadSettingsToUi();
     }
 
@@ -42,11 +44,15 @@ public partial class SettingsWindow : Window
     {
         SearchAsYouTypeCheck.IsChecked = _settings.SearchAsYouType;
         ClearWhenEmptyCheck.IsChecked = _settings.ClearResultsWhenEmpty;
+        IgnoreHiddenCheck.IsChecked = _settings.IgnoreHiddenItems;
         CalcFolderSizesCheck.IsChecked = _settings.CalculateFolderSizes;
         WatchNtfsCheck.IsChecked = _settings.WatchFixedNtfsDrives;
         AutoIndexUsbCheck.IsChecked = _settings.AutoIndexRemovableDrives;
 
         StartWithWindowsCheck.IsChecked = _settings.StartWithWindows;
+        StartMinimizedCheck.IsChecked = _settings.StartMinimizedOnStartup;
+        StartMinimizedCheck.IsEnabled = _settings.StartWithWindows;
+
         ShowTrayCheck.IsChecked = _settings.ShowTrayIcon;
         MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
         CloseToTrayCheck.IsChecked = _settings.CloseToTray;
@@ -84,10 +90,55 @@ public partial class SettingsWindow : Window
                 Content = $"{ltr}: ({di.DriveFormat})",
                 IsChecked = !_settings.ExcludedFixedDrives.Contains(ltr),
                 Margin = new Thickness(0, 0, 16, 4),
+                FlowDirection = System.Windows.FlowDirection.LeftToRight,
                 Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary")
             };
             _driveCheckBoxes[ltr] = cb;
             FixedDrivesPanel.Children.Add(cb);
+        }
+
+        ExcludedFoldersList.Items.Clear();
+        foreach (string folder in _settings.ExcludedFolders)
+            ExcludedFoldersList.Items.Add(folder);
+    }
+
+    private void StartWithWindowsCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (StartMinimizedCheck is not null)
+            StartMinimizedCheck.IsEnabled = StartWithWindowsCheck.IsChecked == true;
+    }
+
+    private void AddExcludedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        using var fbd = new WinForms.FolderBrowserDialog
+        {
+            Description = "בחר תיקייה להחרגה מסריקה ומחיפוש",
+            UseDescriptionForTitle = true
+        };
+        if (fbd.ShowDialog() == WinForms.DialogResult.OK && !string.IsNullOrWhiteSpace(fbd.SelectedPath))
+        {
+            string normalized = fbd.SelectedPath.Trim().TrimEnd('\\');
+            if (!ExcludedFoldersList.Items.Cast<string>().Any(x => x.Equals(normalized, StringComparison.OrdinalIgnoreCase)))
+                ExcludedFoldersList.Items.Add(normalized);
+        }
+    }
+
+    private void RemoveExcludedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExcludedFoldersList.SelectedItem is string selected)
+            ExcludedFoldersList.Items.Remove(selected);
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesBtn.IsEnabled = false;
+        try
+        {
+            await UpdateChecker.CheckForUpdatesInteractiveAsync(this);
+        }
+        finally
+        {
+            CheckUpdatesBtn.IsEnabled = true;
         }
     }
 
@@ -108,7 +159,7 @@ public partial class SettingsWindow : Window
         if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) mods |= Win32Native.MOD_SHIFT;
         if ((Keyboard.Modifiers & ModifierKeys.Windows) != 0) mods |= Win32Native.MOD_WIN;
 
-        if (mods == 0) return; // Require at least one modifier key
+        if (mods == 0) return;
 
         _capturedModifiers = mods;
         _capturedVk = (uint)KeyInterop.VirtualKeyFromKey(key);
@@ -131,17 +182,21 @@ public partial class SettingsWindow : Window
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         bool prevStartup = _settings.StartWithWindows;
+        bool prevStartMin = _settings.StartMinimizedOnStartup;
         bool prevCalcSizes = _settings.CalculateFolderSizes;
-        var prevExcluded = new HashSet<char>(_settings.ExcludedFixedDrives);
+        var prevExcludedDrives = new HashSet<char>(_settings.ExcludedFixedDrives);
+        var prevExcludedFolders = new HashSet<string>(_settings.ExcludedFolders, StringComparer.OrdinalIgnoreCase);
         var prevTheme = _settings.Theme;
 
         _settings.SearchAsYouType = SearchAsYouTypeCheck.IsChecked == true;
         _settings.ClearResultsWhenEmpty = ClearWhenEmptyCheck.IsChecked == true;
+        _settings.IgnoreHiddenItems = IgnoreHiddenCheck.IsChecked == true;
         _settings.CalculateFolderSizes = CalcFolderSizesCheck.IsChecked == true;
         _settings.WatchFixedNtfsDrives = WatchNtfsCheck.IsChecked == true;
         _settings.AutoIndexRemovableDrives = AutoIndexUsbCheck.IsChecked == true;
 
         _settings.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
+        _settings.StartMinimizedOnStartup = StartMinimizedCheck.IsChecked == true;
         _settings.ShowTrayIcon = ShowTrayCheck.IsChecked == true;
         _settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
         _settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
@@ -178,13 +233,20 @@ public partial class SettingsWindow : Window
                 _settings.ExcludedFixedDrives.Add(kvp.Key);
         }
 
-        var newExcluded = new HashSet<char>(_settings.ExcludedFixedDrives);
-        DrivesSelectionChanged = !prevExcluded.SetEquals(newExcluded) ||
+        _settings.ExcludedFolders.Clear();
+        foreach (string folder in ExcludedFoldersList.Items)
+            _settings.ExcludedFolders.Add(folder);
+
+        var newExcludedDrives = new HashSet<char>(_settings.ExcludedFixedDrives);
+        var newExcludedFolders = new HashSet<string>(_settings.ExcludedFolders, StringComparer.OrdinalIgnoreCase);
+
+        DrivesSelectionChanged = !prevExcludedDrives.SetEquals(newExcludedDrives) ||
+                                 !prevExcludedFolders.SetEquals(newExcludedFolders) ||
                                  (!prevCalcSizes && _settings.CalculateFolderSizes);
 
-        if (prevStartup != _settings.StartWithWindows)
+        if (prevStartup != _settings.StartWithWindows || prevStartMin != _settings.StartMinimizedOnStartup)
         {
-            StartupTaskHelper.SetStartup(_settings.StartWithWindows, _indexManager.IsAdministrator);
+            StartupTaskHelper.SetStartup(_settings.StartWithWindows, _settings.StartMinimizedOnStartup, _indexManager.IsAdministrator);
         }
 
         _settings.Save();

@@ -24,10 +24,11 @@ using DataFormats = System.Windows.DataFormats;
 using DataObject = System.Windows.DataObject;
 using DragDrop = System.Windows.DragDrop;
 using DragDropEffects = System.Windows.DragDropEffects;
+using FlowDir = System.Windows.FlowDirection;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using ListViewItem = System.Windows.Controls.ListViewItem;
 using MessageBox = System.Windows.MessageBox;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
-using ListViewItem = System.Windows.Controls.ListViewItem;
 using Point = System.Windows.Point;
 using WinForms = System.Windows.Forms;
 
@@ -52,6 +53,11 @@ public partial class MainWindow : Window
     private bool _allowRealClose;
     private bool _suppressInputEvents;
 
+    private readonly object _cacheLock = new();
+    private string? _cachedFilterSignature;
+    private FileEntry[]? _cachedAllMatches;
+    private long _indexGeneration;
+
     private Point _dragStartPoint;
     private bool _isDragging;
 
@@ -75,10 +81,12 @@ public partial class MainWindow : Window
 
         _suppressInputEvents = true;
         SubdirsToggle.IsChecked = _settings.IncludeSubdirectories;
+        IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
         _suppressInputEvents = false;
         UpdateSearchModeUi();
 
         _indexManager.IndexUpdated += OnIndexUpdated;
+        _indexManager.MetadataEnriched += OnMetadataEnriched;
         _indexManager.RemovableDriveArrived += OnRemovableDriveArrived;
         _indexManager.StatusMessage += OnStatusMessage;
 
@@ -149,7 +157,7 @@ public partial class MainWindow : Window
                             if (_pendingBannerDriveLetter == letter)
                                 UsbBanner.Visibility = Visibility.Collapsed;
                             handled = true;
-                            return new IntPtr(1); // Allow safe removal immediately
+                            return new IntPtr(1);
                         }
                         else if (evt == Win32Native.DBT_DEVICEARRIVAL)
                         {
@@ -183,21 +191,50 @@ public partial class MainWindow : Window
         }
     }
 
+    private void InvalidateFilterCache()
+    {
+        Interlocked.Increment(ref _indexGeneration);
+        lock (_cacheLock)
+        {
+            _cachedFilterSignature = null;
+            _cachedAllMatches = null;
+        }
+    }
+
     private void OnIndexUpdated()
     {
+        InvalidateFilterCache();
         Dispatcher.BeginInvoke(() =>
         {
             UpdateIdleStatus();
-            ScheduleSearch(immediate: true);
+            var q = BuildSearchQuery();
+            if (!(q.ClearWhenEmpty && q.IsEffectivelyEmpty))
+                ScheduleSearch(immediate: true);
+        });
+    }
+
+    private void OnMetadataEnriched()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (ResultsListView.ItemsSource is FileEntry[] arr && arr.Length > 0)
+            {
+                if (_sortColumn is SortColumn.Size or SortColumn.DateModified || SizeOpCombo.SelectedIndex > 0)
+                {
+                    InvalidateFilterCache();
+                    ScheduleSearch(immediate: true);
+                }
+                else
+                {
+                    ResultsListView.Items.Refresh();
+                }
+            }
         });
     }
 
     private void OnStatusMessage(string msg)
     {
-        Dispatcher.BeginInvoke(() =>
-        {
-            StatusTextBlock.Text = msg;
-        });
+        Dispatcher.BeginInvoke(() => StatusTextBlock.Text = msg);
     }
 
     private void OnRemovableDriveArrived(DriveStatusInfo drv)
@@ -226,9 +263,7 @@ public partial class MainWindow : Window
     {
         base.OnStateChanged(e);
         if (WindowState == WindowState.Minimized && _settings.MinimizeToTray && _settings.ShowTrayIcon)
-        {
             Hide();
-        }
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -276,6 +311,33 @@ public partial class MainWindow : Window
 
     // --- Search Execution ---
 
+    private void NameQueryBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateNameQueryDirection();
+        if (_suppressInputEvents) return;
+        if (_settings.SearchAsYouType)
+            ScheduleSearch(immediate: false);
+    }
+
+    private void UpdateNameQueryDirection()
+    {
+        string text = NameQueryBox.Text;
+        if (string.IsNullOrEmpty(text) || SmartNameFlowDirectionConverter.ContainsHebrew(text))
+        {
+            if (NameQueryBox.FlowDirection != FlowDir.RightToLeft)
+                NameQueryBox.FlowDirection = FlowDir.RightToLeft;
+            if (NameQueryBox.TextAlignment != TextAlignment.Left)
+                NameQueryBox.TextAlignment = TextAlignment.Left;
+        }
+        else
+        {
+            if (NameQueryBox.FlowDirection != FlowDir.LeftToRight)
+                NameQueryBox.FlowDirection = FlowDir.LeftToRight;
+            if (NameQueryBox.TextAlignment != TextAlignment.Right)
+                NameQueryBox.TextAlignment = TextAlignment.Right;
+        }
+    }
+
     private void SearchInput_Changed(object sender, TextChangedEventArgs e)
     {
         if (_suppressInputEvents) return;
@@ -294,6 +356,8 @@ public partial class MainWindow : Window
     {
         if (_suppressInputEvents || !IsLoaded) return;
         _settings.IncludeSubdirectories = SubdirsToggle.IsChecked == true;
+        _settings.IgnoreHiddenItems = IgnoreHiddenToggle.IsChecked == true;
+        _settings.Save();
         ScheduleSearch(immediate: true);
     }
 
@@ -341,20 +405,22 @@ public partial class MainWindow : Window
 
     private void SearchNowButton_Click(object sender, RoutedEventArgs e) => ScheduleSearch(immediate: true);
 
-    private void ScheduleSearch(bool immediate)
+    private void ScheduleSearch(bool immediate, bool sortOnly = false)
     {
         _searchDebounceCts?.Cancel();
         var debounceCts = new CancellationTokenSource();
         _searchDebounceCts = debounceCts;
 
         SearchQuery query = BuildSearchQuery();
+        long gen = Interlocked.Read(ref _indexGeneration);
+        string filterSig = BuildFilterSignature(query, gen);
 
         _ = Task.Run(async () =>
         {
             try
             {
                 if (!immediate)
-                    await Task.Delay(75, debounceCts.Token).ConfigureAwait(false);
+                    await Task.Delay(15, debounceCts.Token).ConfigureAwait(false);
 
                 if (debounceCts.Token.IsCancellationRequested) return;
 
@@ -362,12 +428,55 @@ public partial class MainWindow : Window
                 var runCts = new CancellationTokenSource();
                 _searchRunCts = runCts;
 
-                SearchResult res = SearchEngine.Execute(_indexManager, query, runCts.Token);
+                FileEntry[]? cached = null;
+                lock (_cacheLock)
+                {
+                    if (_cachedFilterSignature == filterSig && _cachedAllMatches is not null)
+                        cached = _cachedAllMatches;
+                }
+
+                SearchResult res;
+                if (cached is not null)
+                {
+                    var sw = Stopwatch.StartNew();
+                    if ((query.SizeOp != SizeFilterOperator.None ||
+                         query.SortBy == SortColumn.Size ||
+                         query.SortBy == SortColumn.DateModified) &&
+                        cached.Length <= 15_000)
+                    {
+                        NtfsMftScanner.EnrichEntriesOnDemand(cached, runCts.Token);
+                    }
+                    FileEntry[] sorted = SearchEngine.SortAndCap(cached, query.SortBy, query.SortAscending, query.MaxResults);
+                    sw.Stop();
+                    res = new SearchResult
+                    {
+                        DisplayItems = sorted,
+                        AllMatches = cached,
+                        TotalMatches = cached.Length,
+                        ElapsedMs = sw.ElapsedMilliseconds
+                    };
+                }
+                else
+                {
+                    res = SearchEngine.Execute(_indexManager, query, runCts.Token);
+                    if (string.IsNullOrEmpty(res.ErrorMessage))
+                    {
+                        lock (_cacheLock)
+                        {
+                            if (Interlocked.Read(ref _indexGeneration) == gen)
+                            {
+                                _cachedFilterSignature = filterSig;
+                                _cachedAllMatches = res.AllMatches;
+                            }
+                        }
+                    }
+                }
+
                 if (runCts.Token.IsCancellationRequested) return;
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    ResultsListView.ItemsSource = res.Items;
+                    ResultsListView.ItemsSource = res.DisplayItems;
 
                     if (!string.IsNullOrEmpty(res.ErrorMessage))
                     {
@@ -377,13 +486,14 @@ public partial class MainWindow : Window
                     {
                         StatusTextBlock.Text = $"מוכן • {_indexManager.TotalIndexedCount:N0} פריטים מאונדקסים";
                     }
-                    else if (res.TotalMatches > res.Items.Length)
+                    else if (res.TotalMatches > res.DisplayItems.Length)
                     {
-                        StatusTextBlock.Text = $"נמצאו {res.TotalMatches:N0} התאמות (מוצגות {res.Items.Length:N0} ראשונות • {res.ElapsedMs} מ\"ש)";
+                        StatusTextBlock.Text = $"נמצאו {res.TotalMatches:N0} התאמות (מוצגות {res.DisplayItems.Length:N0} ראשונות • {res.ElapsedMs} מ\"ש)";
                     }
                     else
                     {
-                        StatusTextBlock.Text = $"נמצאו {res.TotalMatches:N0} תוצאות ({res.ElapsedMs} מ\"ש)";
+                        string prefix = sortOnly ? "מוין: " : "נמצאו ";
+                        StatusTextBlock.Text = $"{prefix}{res.TotalMatches:N0} תוצאות ({res.ElapsedMs} מ\"ש)";
                     }
                 });
             }
@@ -392,6 +502,21 @@ public partial class MainWindow : Window
                 // Superseded by newer search
             }
         });
+    }
+
+    private static string BuildFilterSignature(SearchQuery q, long gen)
+    {
+        return string.Concat(
+            gen.ToString(), "|",
+            q.NameText, "|", q.NameRegex ? "1" : "0", q.NameCaseSensitive ? "1" : "0", "|",
+            ((int)q.ItemType).ToString(), "|",
+            q.PathText, "|", q.PathRegex ? "1" : "0", q.PathCaseSensitive ? "1" : "0",
+            q.IncludeSubdirectories ? "1" : "0", q.IgnoreHidden ? "1" : "0", "|",
+            string.Join(";", q.ExcludedFolders), "|",
+            ((int)q.SizeOp).ToString(), ":", q.SizeBytes.ToString(), "|",
+            ((int)q.Category).ToString(), "|",
+            q.DriveFilter, "|",
+            q.ClearWhenEmpty ? "1" : "0");
     }
 
     private SearchQuery BuildSearchQuery()
@@ -438,6 +563,11 @@ public partial class MainWindow : Window
             PathRegex = PathRegexToggle.IsChecked == true,
             PathCaseSensitive = PathCaseToggle.IsChecked == true,
             IncludeSubdirectories = SubdirsToggle.IsChecked == true,
+            IgnoreHidden = IgnoreHiddenToggle.IsChecked == true,
+            ExcludedFolders = _settings.ExcludedFolders
+                .Select(f => f.Trim().TrimEnd('\\'))
+                .Where(f => f.Length > 0)
+                .ToArray(),
             SizeOp = sizeOp,
             SizeBytes = sizeBytes,
             Category = cat,
@@ -494,9 +624,7 @@ public partial class MainWindow : Window
 
         var res = _indexManager.EjectRemovableDrive(letter);
         if (!res.Success)
-        {
             MessageBox.Show(this, res.Message, "הוצאת כונן", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
     }
 
     private void UsbBannerScan_Click(object sender, RoutedEventArgs e)
@@ -520,6 +648,7 @@ public partial class MainWindow : Window
 
     private void RefreshAllButton_Click(object sender, RoutedEventArgs e)
     {
+        InvalidateFilterCache();
         _ = _indexManager.IndexAllFixedDrivesAsync();
     }
 
@@ -530,7 +659,6 @@ public partial class MainWindow : Window
 
         try
         {
-            // Release single-instance mutex gracefully by shutting down right after launching elevated instance
             var psi = new ProcessStartInfo(exePath)
             {
                 UseShellExecute = true,
@@ -562,11 +690,17 @@ public partial class MainWindow : Window
             _app.TrayManager?.SetVisible(_settings.ShowTrayIcon);
             UpdateSearchModeUi();
 
+            _suppressInputEvents = true;
+            IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
+            _suppressInputEvents = false;
+
             if (dlg.ThemeChanged)
                 ThemeManager.Apply(_settings.Theme);
 
             if (dlg.HotKeyChanged)
                 RegisterConfiguredHotKey();
+
+            InvalidateFilterCache();
 
             if (dlg.DrivesSelectionChanged)
             {
@@ -607,6 +741,7 @@ public partial class MainWindow : Window
         SetDriveFilter('\0');
         _suppressInputEvents = false;
 
+        UpdateNameQueryDirection();
         ScheduleSearch(immediate: true);
         NameQueryBox.Focus();
     }
@@ -637,13 +772,16 @@ public partial class MainWindow : Window
             if (Enum.TryParse<SortColumn>(tagStr, out var col))
             {
                 if (_sortColumn == col)
+                {
                     _sortAscending = !_sortAscending;
+                }
                 else
                 {
                     _sortColumn = col;
-                    _sortAscending = true;
+                    // Size & Date default to largest/newest first on initial click
+                    _sortAscending = col is not (SortColumn.Size or SortColumn.DateModified);
                 }
-                ScheduleSearch(immediate: true);
+                ScheduleSearch(immediate: true, sortOnly: true);
             }
         }
     }
@@ -657,7 +795,6 @@ public partial class MainWindow : Window
     {
         if (e.OriginalSource is DependencyObject dep)
         {
-            // Ignore double clicks on headers or empty space
             DependencyObject? cur = dep;
             while (cur is not null && cur is not ListViewItem)
             {
@@ -696,9 +833,14 @@ public partial class MainWindow : Window
             RenameSelectedEntry();
             e.Handled = true;
         }
+        else if (e.Key == Key.Delete && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+        {
+            DeleteSelectedEntries(permanent: true);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Delete)
         {
-            DeleteSelectedEntries();
+            DeleteSelectedEntries(permanent: false);
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Alt)
@@ -727,7 +869,6 @@ public partial class MainWindow : Window
             var selected = GetSelectedEntries();
             if (selected.Length == 0) return;
 
-            // Ensure mouse is over a ListViewItem (not scrollbar or header)
             DependencyObject? dep = e.OriginalSource as DependencyObject;
             bool overItem = false;
             while (dep is not null)
@@ -767,7 +908,8 @@ public partial class MainWindow : Window
     private void CtxCopyFileName_Click(object sender, RoutedEventArgs e) => CopyFileNames();
     private void CtxCopyFolderPath_Click(object sender, RoutedEventArgs e) => CopyFolderPaths();
     private void CtxRename_Click(object sender, RoutedEventArgs e) => RenameSelectedEntry();
-    private void CtxDelete_Click(object sender, RoutedEventArgs e) => DeleteSelectedEntries();
+    private void CtxDelete_Click(object sender, RoutedEventArgs e) => DeleteSelectedEntries(permanent: false);
+    private void CtxPermanentDelete_Click(object sender, RoutedEventArgs e) => DeleteSelectedEntries(permanent: true);
     private void CtxProperties_Click(object sender, RoutedEventArgs e) => ShowProperties();
 
     private void OpenSelectedEntries()
@@ -856,6 +998,7 @@ public partial class MainWindow : Window
                 File.Move(oldFull, newFull);
 
             entry.Name = dlg.NewName;
+            InvalidateFilterCache();
             ScheduleSearch(immediate: true);
             StatusTextBlock.Text = $"השם שונה ל־{dlg.NewName}";
         }
@@ -865,16 +1008,22 @@ public partial class MainWindow : Window
         }
     }
 
-    private void DeleteSelectedEntries()
+    private void DeleteSelectedEntries(bool permanent)
     {
         var selected = GetSelectedEntries();
         if (selected.Length == 0) return;
 
-        string prompt = selected.Length == 1
-            ? $"האם להעביר את \"{selected[0].Name}\" לסל המיחזור?"
-            : $"האם להעביר {selected.Length} פריטים נבחרים לסל המיחזור?";
+        string title = permanent ? "מחיקה לצמיתות" : "מחיקה לסל המיחזור";
+        string prompt = permanent
+            ? (selected.Length == 1
+                ? $"האם למחוק לצמיתות את \"{selected[0].Name}\"?\nפעולה זו אינה ניתנת לביטול והקובץ לא יישלח לסל המיחזור."
+                : $"האם למחוק לצמיתות {selected.Length} פריטים נבחרים?\nפעולה זו אינה ניתנת לביטול.")
+            : (selected.Length == 1
+                ? $"האם להעביר את \"{selected[0].Name}\" לסל המיחזור?"
+                : $"האם להעביר {selected.Length} פריטים נבחרים לסל המיחזור?");
 
-        if (MessageBox.Show(this, prompt, "מחיקה לסל המיחזור", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        MessageBoxImage icon = permanent ? MessageBoxImage.Warning : MessageBoxImage.Question;
+        if (MessageBox.Show(this, prompt, title, MessageBoxButton.YesNo, icon) != MessageBoxResult.Yes)
             return;
 
         int deleted = 0;
@@ -882,15 +1031,35 @@ public partial class MainWindow : Window
         {
             try
             {
-                if (entry.IsDirectory && Directory.Exists(entry.FullPath))
+                if (permanent)
                 {
-                    FileSystem.DeleteDirectory(entry.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    deleted++;
+                    if (entry.IsDirectory && Directory.Exists(entry.FullPath))
+                    {
+                        Directory.Delete(entry.FullPath, recursive: true);
+                        entry.IsRemoved = true;
+                        deleted++;
+                    }
+                    else if (!entry.IsDirectory && File.Exists(entry.FullPath))
+                    {
+                        File.Delete(entry.FullPath);
+                        entry.IsRemoved = true;
+                        deleted++;
+                    }
                 }
-                else if (!entry.IsDirectory && File.Exists(entry.FullPath))
+                else
                 {
-                    FileSystem.DeleteFile(entry.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    deleted++;
+                    if (entry.IsDirectory && Directory.Exists(entry.FullPath))
+                    {
+                        FileSystem.DeleteDirectory(entry.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                        entry.IsRemoved = true;
+                        deleted++;
+                    }
+                    else if (!entry.IsDirectory && File.Exists(entry.FullPath))
+                    {
+                        FileSystem.DeleteFile(entry.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                        entry.IsRemoved = true;
+                        deleted++;
+                    }
                 }
             }
             catch (Exception ex)
@@ -901,14 +1070,18 @@ public partial class MainWindow : Window
 
         if (deleted > 0)
         {
-            // Refresh affected drives if not watched by USN
+            InvalidateFilterCache();
+            ScheduleSearch(immediate: true);
+
             foreach (char ltr in selected.Select(s => s.DriveLetter).Distinct())
             {
                 var drv = _indexManager.Drives.FirstOrDefault(d => d.Letter == ltr);
                 if (drv is not null && !drv.IsWatching)
                     _ = _indexManager.IndexDriveAsync(ltr);
             }
-            StatusTextBlock.Text = $"הועברו {deleted} פריטים לסל המיחזור";
+            StatusTextBlock.Text = permanent
+                ? $"נמחקו לצמיתות {deleted} פריטים"
+                : $"הועברו {deleted} פריטים לסל המיחזור";
         }
     }
 
