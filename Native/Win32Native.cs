@@ -14,6 +14,8 @@ internal static class Win32Native
     public const uint OPEN_EXISTING = 3;
     public const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
 
+    public const uint FILE_ATTRIBUTE_HIDDEN = 0x2;
+    public const uint FILE_ATTRIBUTE_SYSTEM = 0x4;
     public const uint FILE_ATTRIBUTE_DIRECTORY = 0x10;
     public const uint FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
 
@@ -330,4 +332,22 @@ internal static class Win32Native
         System.Text.StringBuilder? pszVetoName,
         int ulNameLength,
         uint ulFlags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WIN32_FILE_ATTRIBUTE_DATA
+    {
+        public uint dwFileAttributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftCreationTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftLastAccessTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftLastWriteTime;
+        public uint nFileSizeHigh;
+        public uint nFileSizeLow;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool GetFileAttributesExW(
+        string lpFileName,
+        int fInfoLevelId,
+        out WIN32_FILE_ATTRIBUTE_DATA lpFileInformation);
+
 }
