@@ -9,6 +9,59 @@ namespace Bazaq.Indexing;
 
 public static class SafeEjectHelper
 {
+    public static bool IsUsbOrRemovableDrive(char driveLetter, DriveType driveType)
+    {
+        if (driveType == DriveType.Removable)
+            return true;
+
+        driveLetter = char.ToUpperInvariant(driveLetter);
+        try
+        {
+            using SafeFileHandle volHandle = Win32Native.CreateFileW(
+                $"\\\\.\\{driveLetter}:",
+                0,
+                Win32Native.FILE_SHARE_READ | Win32Native.FILE_SHARE_WRITE | Win32Native.FILE_SHARE_DELETE,
+                IntPtr.Zero,
+                Win32Native.OPEN_EXISTING,
+                0,
+                IntPtr.Zero);
+
+            if (!volHandle.IsInvalid)
+            {
+                var query = new Win32Native.STORAGE_PROPERTY_QUERY { PropertyId = 0, QueryType = 0 };
+                const int outSize = 1024;
+                IntPtr outBuf = Marshal.AllocHGlobal(outSize);
+                try
+                {
+                    if (Win32Native.DeviceIoControl(
+                        volHandle,
+                        Win32Native.IOCTL_STORAGE_QUERY_PROPERTY,
+                        ref query,
+                        Marshal.SizeOf<Win32Native.STORAGE_PROPERTY_QUERY>(),
+                        outBuf,
+                        outSize,
+                        out int bytesReturned,
+                        IntPtr.Zero) &&
+                        bytesReturned >= Marshal.SizeOf<Win32Native.STORAGE_DEVICE_DESCRIPTOR_HEADER>())
+                    {
+                        var desc = Marshal.PtrToStructure<Win32Native.STORAGE_DEVICE_DESCRIPTOR_HEADER>(outBuf);
+                        if (desc.BusType == Win32Native.StorageBusTypeUsb || desc.RemovableMedia != 0)
+                            return true;
+                    }
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(outBuf);
+                }
+            }
+        }
+        catch
+        {
+            // Fall back safely to DriveType
+        }
+
+        return false;
+    }
     public static (bool Success, string Message) EjectDrive(char driveLetter, Action<char> releaseHandlesCallback)
     {
         driveLetter = char.ToUpperInvariant(driveLetter);

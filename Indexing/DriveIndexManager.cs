@@ -42,16 +42,29 @@ public sealed class DriveIndexManager : IDisposable
 
     public void RefreshDrivesList()
     {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Invoke(RefreshDrivesList);
+            return;
+        }
+
         var currentDrives = DriveInfo.GetDrives()
             .Where(d => d.IsReady && (d.DriveType == DriveType.Fixed || d.DriveType == DriveType.Removable))
-            .OrderBy(d => d.DriveType == DriveType.Removable ? 1 : 0)
-            .ThenBy(d => d.Name)
+            .Select(d =>
+            {
+                char ltr = char.ToUpperInvariant(d.Name[0]);
+                bool isUsb = SafeEjectHelper.IsUsbOrRemovableDrive(ltr, d.DriveType);
+                return (Info: d, Letter: ltr, IsUsb: isUsb);
+            })
+            .OrderBy(x => x.IsUsb ? 1 : 0)
+            .ThenBy(x => x.Letter)
             .ToList();
 
         lock (_drivesLock)
         {
             var existingLetters = Drives.Select(d => d.Letter).ToHashSet();
-            var activeLetters = currentDrives.Select(d => char.ToUpperInvariant(d.Name[0])).ToHashSet();
+            var activeLetters = currentDrives.Select(d => d.Letter).ToHashSet();
 
             for (int i = Drives.Count - 1; i >= 0; i--)
             {
@@ -62,22 +75,22 @@ public sealed class DriveIndexManager : IDisposable
                 }
             }
 
-            foreach (var di in currentDrives)
+            foreach (var item in currentDrives)
             {
-                char letter = char.ToUpperInvariant(di.Name[0]);
-                if (!existingLetters.Contains(letter))
+                if (!existingLetters.Contains(item.Letter))
                 {
                     string label = string.Empty;
                     string fs = string.Empty;
-                    try { label = di.VolumeLabel; } catch { }
-                    try { fs = di.DriveFormat; } catch { }
+                    try { label = item.Info.VolumeLabel; } catch { }
+                    try { fs = item.Info.DriveFormat; } catch { }
 
                     Drives.Add(new DriveStatusInfo
                     {
-                        Letter = letter,
+                        Letter = item.Letter,
                         VolumeLabel = label,
                         FileSystem = fs,
-                        DriveType = di.DriveType
+                        DriveType = item.Info.DriveType,
+                        IsUsbBus = item.IsUsb
                     });
                 }
             }
@@ -88,7 +101,8 @@ public sealed class DriveIndexManager : IDisposable
     {
         RefreshDrivesList();
         var targets = Drives
-            .Where(d => !d.IsRemovable && !_settings.ExcludedFixedDrives.Contains(d.Letter))
+            .Where(d => (!d.IsRemovable && !_settings.ExcludedFixedDrives.Contains(d.Letter)) ||
+                        (d.IsRemovable && (d.IsIndexed || _settings.AutoIndexRemovableDrives)))
             .Select(d => d.Letter)
             .ToList();
 
@@ -208,9 +222,21 @@ public sealed class DriveIndexManager : IDisposable
 
     public void HandleDeviceArrival(char driveLetter)
     {
-        driveLetter = char.ToUpperInvariant(driveLetter);
-        RefreshDrivesList();
-        DriveStatusInfo? info = Drives.FirstOrDefault(d => d.Letter == driveLetter);
+        _ = HandleDeviceArrivalAsync(char.ToUpperInvariant(driveLetter));
+    }
+
+    private async Task HandleDeviceArrivalAsync(char driveLetter)
+    {
+        DriveStatusInfo? info = null;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            RefreshDrivesList();
+            info = Drives.FirstOrDefault(d => d.Letter == driveLetter);
+            if (info is not null)
+                break;
+            await Task.Delay(350);
+        }
+
         if (info is null || !info.IsRemovable) return;
 
         if (_settings.AutoIndexRemovableDrives)
