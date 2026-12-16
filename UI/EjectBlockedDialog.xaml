@@ -1,0 +1,122 @@
+<Window x:Class="Bazaq.UI.EjectBlockedDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="לא ניתן לנתק את הכונן כעת"
+        Width="540"
+        MaxHeight="520"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource BgWindow}"
+        Foreground="{DynamicResource TextPrimary}"
+        FontFamily="Segoe UI Variable, Segoe UI, Tahoma">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock x:Name="HeaderText"
+                       FontSize="15"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimary}"
+                       TextWrapping="Wrap"/>
+            <TextBlock x:Name="SubHeaderText"
+                       FontSize="12.5"
+                       Foreground="{DynamicResource TextSecondary}"
+                       Margin="0,4,0,0"
+                       TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- Process List Card -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10"
+                Margin="0,0,0,14"
+                MaxHeight="270">
+            <Grid>
+                <ScrollViewer x:Name="LocksScroll" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="LocksItemsControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource BgSurfaceAlt}"
+                                        BorderBrush="{DynamicResource BorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="10,8"
+                                        Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding HeaderDisplay}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimary}"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding PathsSummary}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   FlowDirection="LeftToRight"
+                                                   TextAlignment="Left"
+                                                   Margin="0,4,0,0"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <StackPanel x:Name="NoLocksPanel" Visibility="Collapsed" Margin="4">
+                    <TextBlock x:Name="NoLocksText"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondary}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Actions -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button x:Name="RefreshButton"
+                        Content="בדוק שוב"
+                        Style="{StaticResource ModernButtonStyle}"
+                        Margin="0,0,6,0"
+                        Click="RefreshButton_Click"/>
+                <Button x:Name="ElevateButton"
+                        Content="הפעל כמנהל לזיהוי מלא"
+                        Style="{StaticResource ModernButtonStyle}"
+                        Visibility="Collapsed"
+                        Click="ElevateButton_Click"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button x:Name="RetryEjectButton"
+                        Content="נסה לנתק שוב"
+                        Style="{StaticResource AccentButtonStyle}"
+                        IsDefault="True"
+                        Margin="0,0,8,0"
+                        Click="RetryEjectButton_Click"/>
+                <Button Content="סגור"
+                        Style="{StaticResource ModernButtonStyle}"
+                        IsCancel="True"
+                        Width="80"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>
+

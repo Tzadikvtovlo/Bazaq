@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -632,7 +631,9 @@ public partial class MainWindow : Window
             EjectDriveWithFeedback(letter);
     }
 
-    public void EjectDriveWithFeedback(char letter)
+    public void EjectDriveWithFeedback(char letter) => _ = EjectDriveWithFeedbackAsync(letter);
+
+    private async Task EjectDriveWithFeedbackAsync(char letter)
     {
         char upper = char.ToUpperInvariant(letter);
         string driveTitle = _indexManager.Drives
@@ -643,17 +644,58 @@ public partial class MainWindow : Window
         if (_driveFilter == upper)
             SetDriveFilter('\0');
 
-        var res = _indexManager.EjectRemovableDrive(upper);
+        Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        (bool Success, string Message) res;
+        try
+        {
+            res = await Task.Run(() => _indexManager.EjectRemovableDrive(upper));
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+
         if (res.Success)
         {
             _app.TrayManager?.ShowBriefPushNotification(
                 "ניתן להוציא את החומרה בבטחה",
                 $"הכונן {driveTitle} נותק בבטחה ומוכן להוצאה מהמחשב.",
                 3500);
+            return;
         }
-        else
+
+        Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        List<DriveLockProcess> locks;
+        try
         {
-            MessageBox.Show(this, res.Message, "הוצאת כונן", MessageBoxButton.OK, MessageBoxImage.Warning);
+            locks = await Task.Run(() => DriveLockDetector.FindLockingProcesses(upper));
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+
+        if (!IsVisible || WindowState == WindowState.Minimized)
+            _app.ShowMainWindow();
+
+        var dlg = new EjectBlockedDialog(
+            upper,
+            driveTitle,
+            res.Message,
+            locks,
+            _indexManager.IsAdministrator,
+            () => _indexManager.EjectRemovableDrive(upper),
+            () => ElevateButton_Click(this, new RoutedEventArgs()))
+        {
+            Owner = this
+        };
+
+        if (dlg.ShowDialog() == true && dlg.EjectSucceeded)
+        {
+            _app.TrayManager?.ShowBriefPushNotification(
+                "ניתן להוציא את החומרה בבטחה",
+                $"הכונן {driveTitle} נותק בבטחה ומוכן להוצאה מהמחשב.",
+                3500);
         }
     }
 
