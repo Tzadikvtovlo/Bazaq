@@ -1,3 +1,4 @@
+
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -7,6 +8,10 @@ namespace Bazaq.Models;
 
 public sealed class DriveStatusInfo : INotifyPropertyChanged
 {
+    private string _volumeLabel = string.Empty;
+    private string _fileSystem = string.Empty;
+    private DriveType _driveType;
+    private bool _isUsbBus;
     private bool _isIndexed;
     private bool _isScanning;
     private bool _isWatching;
@@ -15,10 +20,64 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
     private bool _isSelectedFilter;
 
     public char Letter { get; init; }
-    public string VolumeLabel { get; set; } = string.Empty;
-    public string FileSystem { get; set; } = string.Empty;
-    public DriveType DriveType { get; set; }
-    public bool IsUsbBus { get; set; }
+
+    public string VolumeLabel
+    {
+        get => _volumeLabel;
+        set
+        {
+            if (!string.Equals(_volumeLabel, value, StringComparison.Ordinal))
+            {
+                _volumeLabel = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayTitle));
+            }
+        }
+    }
+
+    public string FileSystem
+    {
+        get => _fileSystem;
+        set
+        {
+            if (!string.Equals(_fileSystem, value, StringComparison.Ordinal))
+            {
+                _fileSystem = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public DriveType DriveType
+    {
+        get => _driveType;
+        set
+        {
+            if (_driveType != value)
+            {
+                _driveType = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsRemovable));
+                OnPropertyChanged(nameof(SummaryText));
+            }
+        }
+    }
+
+    public bool IsUsbBus
+    {
+        get => _isUsbBus;
+        set
+        {
+            if (_isUsbBus != value)
+            {
+                _isUsbBus = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsRemovable));
+                OnPropertyChanged(nameof(SummaryText));
+            }
+        }
+    }
+
     public bool IsRemovable => DriveType == DriveType.Removable || IsUsbBus;
 
     public string DisplayTitle =>
@@ -74,6 +133,8 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
+
