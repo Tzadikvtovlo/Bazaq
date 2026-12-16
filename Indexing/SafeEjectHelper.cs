@@ -1,3 +1,4 @@
+
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -45,7 +46,7 @@ public static class SafeEjectHelper
                         bytesReturned >= Marshal.SizeOf<Win32Native.STORAGE_DEVICE_DESCRIPTOR_HEADER>())
                     {
                         var desc = Marshal.PtrToStructure<Win32Native.STORAGE_DEVICE_DESCRIPTOR_HEADER>(outBuf);
-                        if (desc.BusType == Win32Native.StorageBusTypeUsb || desc.RemovableMedia != 0)
+                        if (desc.BusType is Win32Native.StorageBusTypeUsb or Win32Native.StorageBusTypeSd or Win32Native.StorageBusTypeMmc or Win32Native.StorageBusType1394 || desc.RemovableMedia != 0)
                             return true;
                     }
                 }
@@ -277,3 +278,4 @@ public static class SafeEjectHelper
         }
     }
 }
+

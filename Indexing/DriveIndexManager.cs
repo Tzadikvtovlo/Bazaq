@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -19,6 +20,9 @@ public sealed class DriveIndexManager : IDisposable
     private readonly ConcurrentDictionary<char, CancellationTokenSource> _activeScans = new();
     private readonly ConcurrentDictionary<char, UsnJournalWatcher> _watchers = new();
     private readonly object _drivesLock = new();
+    private readonly HashSet<char> _knownLetters = new();
+    private readonly HashSet<char> _notifiedArrivalDrives = new();
+    private CancellationTokenSource? _topologyCts;
 
     public ObservableCollection<DriveStatusInfo> Drives { get; } = new();
     public bool IsAdministrator { get; } = CheckIsAdministrator();
@@ -70,20 +74,24 @@ public sealed class DriveIndexManager : IDisposable
             {
                 if (!activeLetters.Contains(Drives[i].Letter))
                 {
-                    ReleaseDriveResources(Drives[i].Letter, removeEntries: true);
+                    char removed = Drives[i].Letter;
+                    ReleaseDriveResources(removed, removeEntries: true);
+                    _knownLetters.Remove(removed);
+                    _notifiedArrivalDrives.Remove(removed);
                     Drives.RemoveAt(i);
                 }
             }
 
             foreach (var item in currentDrives)
             {
-                if (!existingLetters.Contains(item.Letter))
-                {
-                    string label = string.Empty;
-                    string fs = string.Empty;
-                    try { label = item.Info.VolumeLabel; } catch { }
-                    try { fs = item.Info.DriveFormat; } catch { }
+                string label = string.Empty;
+                string fs = string.Empty;
+                try { label = item.Info.VolumeLabel; } catch { }
+                try { fs = item.Info.DriveFormat; } catch { }
 
+                var existing = Drives.FirstOrDefault(d => d.Letter == item.Letter);
+                if (existing is null)
+                {
                     Drives.Add(new DriveStatusInfo
                     {
                         Letter = item.Letter,
@@ -93,6 +101,13 @@ public sealed class DriveIndexManager : IDisposable
                         IsUsbBus = item.IsUsb
                     });
                 }
+                else
+                {
+                    if (!string.IsNullOrEmpty(label)) existing.VolumeLabel = label;
+                    if (!string.IsNullOrEmpty(fs)) existing.FileSystem = fs;
+                    existing.DriveType = item.Info.DriveType;
+                    if (item.IsUsb) existing.IsUsbBus = true;
+                }
             }
         }
     }
@@ -100,6 +115,11 @@ public sealed class DriveIndexManager : IDisposable
     public async Task StartupIndexAsync()
     {
         RefreshDrivesList();
+        lock (_drivesLock)
+        {
+            foreach (var d in Drives)
+                _knownLetters.Add(d.Letter);
+        }
 
         if (_settings.EnableIndexCache)
         {
@@ -287,35 +307,113 @@ public sealed class DriveIndexManager : IDisposable
         _ = HandleDeviceArrivalAsync(char.ToUpperInvariant(driveLetter));
     }
 
+    public void HandleTopologyChanged()
+    {
+        CancellationTokenSource cts;
+        lock (_drivesLock)
+        {
+            _topologyCts?.Cancel();
+            _topologyCts?.Dispose();
+            _topologyCts = new CancellationTokenSource();
+            cts = _topologyCts;
+        }
+        _ = CheckTopologyChangedAsync(cts.Token);
+    }
+
+    private async Task CheckTopologyChangedAsync(CancellationToken ct)
+    {
+        int[] delays = [500, 1500, 3000];
+        foreach (int delay in delays)
+        {
+            try
+            {
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            RefreshDrivesList();
+            List<DriveStatusInfo> newlyAdded;
+            lock (_drivesLock)
+            {
+                newlyAdded = Drives
+                    .Where(d => d.IsRemovable && !_knownLetters.Contains(d.Letter) && !_notifiedArrivalDrives.Contains(d.Letter))
+                    .ToList();
+                foreach (var d in Drives)
+                    _knownLetters.Add(d.Letter);
+            }
+
+            foreach (var drv in newlyAdded)
+                NotifyOrAutoIndexRemovable(drv);
+        }
+    }
+
     private async Task HandleDeviceArrivalAsync(char driveLetter)
     {
         DriveStatusInfo? info = null;
-        for (int attempt = 0; attempt < 4; attempt++)
+        int nonRemovableChecks = 0;
+        for (int attempt = 0; attempt < 20; attempt++)
         {
             RefreshDrivesList();
             info = Drives.FirstOrDefault(d => d.Letter == driveLetter);
             if (info is not null)
-                break;
-            await Task.Delay(350);
+            {
+                if (info.IsRemovable)
+                    break;
+                nonRemovableChecks++;
+                if (nonRemovableChecks >= 6)
+                    break;
+            }
+            await Task.Delay(500).ConfigureAwait(false);
+        }
+
+        lock (_drivesLock)
+        {
+            if (info is not null)
+                _knownLetters.Add(info.Letter);
         }
 
         if (info is null || !info.IsRemovable) return;
+        NotifyOrAutoIndexRemovable(info);
+    }
+
+    private void NotifyOrAutoIndexRemovable(DriveStatusInfo info)
+    {
+        lock (_drivesLock)
+        {
+            _knownLetters.Add(info.Letter);
+            if (!_notifiedArrivalDrives.Add(info.Letter))
+                return;
+        }
 
         if (_settings.AutoIndexRemovableDrives)
-            _ = IndexDriveAsync(driveLetter);
+            _ = IndexDriveAsync(info.Letter);
         else
             RemovableDriveArrived?.Invoke(info);
     }
 
     public void HandleDeviceQueryRemove(char driveLetter)
     {
-        ReleaseDriveResources(char.ToUpperInvariant(driveLetter), removeEntries: true);
+        driveLetter = char.ToUpperInvariant(driveLetter);
+        lock (_drivesLock)
+        {
+            _knownLetters.Remove(driveLetter);
+            _notifiedArrivalDrives.Remove(driveLetter);
+        }
+        ReleaseDriveResources(driveLetter, removeEntries: true);
         IndexUpdated?.Invoke();
     }
 
     public void HandleDeviceRemoveComplete(char driveLetter)
     {
         driveLetter = char.ToUpperInvariant(driveLetter);
+        lock (_drivesLock)
+        {
+            _knownLetters.Remove(driveLetter);
+            _notifiedArrivalDrives.Remove(driveLetter);
+        }
         ReleaseDriveResources(driveLetter, removeEntries: true);
         RefreshDrivesList();
         IndexUpdated?.Invoke();
@@ -397,3 +495,4 @@ public sealed class DriveIndexManager : IDisposable
             ReleaseDriveResources(ltr, removeEntries: false);
     }
 }
+
