@@ -1,4 +1,3 @@
-
 #ifndef AppVersion
   #define AppVersion "1.2.0"
 #endif
@@ -62,78 +61,162 @@ Filename: "{app}\Bazaq.exe"; Description: "הפעל את בזק (Bazaq) כעת";
 var
   ModePage: TInputOptionWizardPage;
   LastModeIndex: Integer;
+  DotNetReadyOnInit: Boolean;
 
 function IsPortableMode(): Boolean;
 begin
   Result := (ModePage <> nil) and (ModePage.SelectedValueIndex = 1);
 end;
 
-function HasDotNet10DesktopRuntime(): Boolean;
+function HasDotNet10VersionStrings(const Items: TArrayOfString): Boolean;
 var
-  SubKeys: TArrayOfString;
   I: Integer;
 begin
   Result := False;
-  if RegGetSubkeyNames(HKEY_LOCAL_MACHINE, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', SubKeys) then
+  for I := 0 to GetArrayLength(Items) - 1 do
   begin
-    for I := 0 to GetArrayLength(SubKeys) - 1 do
+    if Pos('10.', Items[I]) = 1 then
     begin
-      if Pos('10.', SubKeys[I]) = 1 then
-      begin
-        Result := True;
-        Exit;
-      end;
+      Result := True;
+      Exit;
     end;
   end;
+end;
+
+function HasDotNet10InRegView(const RootKey: Integer): Boolean;
+var
+  Names: TArrayOfString;
+begin
+  Result := False;
+  if RegGetValueNames(RootKey, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
+    if HasDotNet10VersionStrings(Names) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  if RegGetSubkeyNames(RootKey, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
+    if HasDotNet10VersionStrings(Names) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function HasDotNet10SharedFolder(const FrameworkName: String): Boolean;
+var
+  BaseDir: string;
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if IsWin64 then
+    BaseDir := ExpandConstant('{commonpf64}\dotnet\shared\') + FrameworkName
+  else
+    BaseDir := ExpandConstant('{commonpf}\dotnet\shared\') + FrameworkName;
+
+  if FindFirst(BaseDir + '\10.*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          if FileExists(BaseDir + '\' + FindRec.Name + '\' + FrameworkName + '.deps.json') then
+          begin
+            Result := True;
+            Exit;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function HasDotNet10DesktopRuntime(): Boolean;
+begin
+  Result :=
+    HasDotNet10InRegView(HKLM32) or
+    HasDotNet10InRegView(HKLM64) or
+    (HasDotNet10SharedFolder('Microsoft.WindowsDesktop.App') and HasDotNet10SharedFolder('Microsoft.NETCore.App'));
 end;
 
 function InitializeSetup(): Boolean;
 var
   ErrCode: Integer;
+  Choice: Integer;
   RuntimePath: string;
+  Launched: Boolean;
 begin
   Result := True;
-  if HasDotNet10DesktopRuntime() then
+  DotNetReadyOnInit := HasDotNet10DesktopRuntime();
+  if DotNetReadyOnInit then
     Exit;
 
-  if MsgBox(
-    'במחשב זה לא נמצא רכיב .NET 10 Desktop Runtime (x64) הנדרש להפעלת בזק.' + #13#10 +
-    'האם להתקין את הרכיב כעת מתוך חבילה זו (ללא צורך בחיבור לאינטרנט) ולהמשיך לבחירת אופן השימוש בבזק?',
-    mbConfirmation, MB_YESNO) <> IDYES then
+  Choice := MsgBox(
+    'במחשב זה לא נמצא רכיב .NET 10 Desktop Runtime (x64) הנדרש להפעלת בזק.' + #13#10 + #13#10 +
+    '• "כן" — התקן את הרכיב כעת מתוך חבילה זו (ללא אינטרנט) והמשך.' + #13#10 +
+    '• "לא" — דלג על התקנת התלויות והמשך לבחירת קובץ נייד / התקנה.' + #13#10 +
+    '• "ביטול" — צא מההתקנה.',
+    mbConfirmation, MB_YESNOCANCEL);
+
+  if Choice = IDCANCEL then
   begin
     Result := False;
+    Exit;
+  end;
+
+  if Choice <> IDYES then
+  begin
+    Result := True;
     Exit;
   end;
 
   ExtractTemporaryFile('windowsdesktop-runtime-10.0-win-x64.exe');
   RuntimePath := ExpandConstant('{tmp}\windowsdesktop-runtime-10.0-win-x64.exe');
 
-  if not ShellExec('', RuntimePath, '/install /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, ErrCode) then
+  Launched := ShellExec('', RuntimePath, '/install /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, ErrCode);
+  if (not Launched) and (ErrCode = 740) then
+    Launched := ShellExec('runas', RuntimePath, '/install /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, ErrCode);
+
+  if not Launched then
   begin
-    MsgBox('לא ניתן היה להפעיל את מתקין .NET 10 (קוד שגיאה ' + IntToStr(ErrCode) + ').', mbError, MB_OK);
-    Result := False;
+    if MsgBox(
+      'לא ניתן היה להפעיל את מתקין .NET 10 (קוד שגיאה ' + IntToStr(ErrCode) + ').' + #13#10 +
+      'האם להמשיך בכל זאת לבחירת התקנה קבועה או יצירת קובץ נייד?',
+      mbConfirmation, MB_YESNO) = IDNO then
+      Result := False;
     Exit;
   end;
 
-  if not HasDotNet10DesktopRuntime() then
+  DotNetReadyOnInit := HasDotNet10DesktopRuntime() or (ErrCode = 0) or (ErrCode = 3010) or (ErrCode = 1638);
+  if not DotNetReadyOnInit then
   begin
-    MsgBox('התקנת .NET 10 Desktop Runtime לא הושלמה (קוד ' + IntToStr(ErrCode) + ').' + #13#10 +
-           'יש להשלים את ההתקנה ולאחר מכן להריץ שוב את קובץ ההתקנה.', mbError, MB_OK);
-    Result := False;
+    if MsgBox(
+      'התקנת .NET 10 Desktop Runtime לא הושלמה (קוד ' + IntToStr(ErrCode) + ').' + #13#10 +
+      'האם להמשיך בכל זאת לבחירת התקנה קבועה או יצירת קובץ נייד?',
+      mbConfirmation, MB_YESNO) = IDNO then
+      Result := False;
   end;
 end;
 
 procedure InitializeWizard();
+var
+  Subtitle: string;
 begin
   LastModeIndex := 0;
+  if DotNetReadyOnInit then
+    Subtitle := 'רכיבי המערכת (.NET 10 Desktop Runtime) מוכנים. בחר כיצד תרצה להשתמש בבזק:'
+  else
+    Subtitle := 'התקנת .NET 10 דולגה (ניתן להתקין אותו בכל עת). בחר כיצד לשמור את בזק:';
+
   ModePage := CreateInputOptionPage(
     wpWelcome,
     'בחירת אופן השימוש בבזק',
     'התקנה קבועה במחשב או יצירת קובץ נייד קליל',
-    'רכיבי המערכת (.NET 10 Desktop Runtime) מוכנים. בחר כיצד תרצה להשתמש בבזק:',
+    Subtitle,
     True, False);
   ModePage.Add('התקנה קבועה במחשב (מומלץ) — התקנה מסודרת עם קיצורי דרך ואפשרות הסרה מלוח הבקרה.');
-  ModePage.Add('יצירת קובץ נייד קליל בלבד — שומר רק את Bazaq.exe (~360 KB) בתיקייה שתבחר, ללא התקנה במערכת.');
+  ModePage.Add('יצירת קובץ נייד קליל בלבד — שומר רק את Bazaq.exe (~380 KB) בתיקייה שתבחר, ללא התקנה במערכת.');
   ModePage.SelectedValueIndex := 0;
 end;
 

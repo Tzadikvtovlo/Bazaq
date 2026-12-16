@@ -1,4 +1,3 @@
-
 #ifndef AppVersion
   #define AppVersion "1.2.0"
 #endif
@@ -55,23 +54,76 @@ Name: "{autodesktop}\בזק (Bazaq)"; Filename: "{app}\Bazaq.exe"; Tasks: deskto
 Filename: "{app}\Bazaq.exe"; Description: "הפעל את בזק (Bazaq) כעת"; Flags: nowait postinstall skipifsilent
 
 [Code]
-function HasDotNet10DesktopRuntime(): Boolean;
+function HasDotNet10VersionStrings(const Items: TArrayOfString): Boolean;
 var
-  SubKeys: TArrayOfString;
   I: Integer;
 begin
   Result := False;
-  if RegGetSubkeyNames(HKEY_LOCAL_MACHINE, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', SubKeys) then
+  for I := 0 to GetArrayLength(Items) - 1 do
   begin
-    for I := 0 to GetArrayLength(SubKeys) - 1 do
+    if Pos('10.', Items[I]) = 1 then
     begin
-      if Pos('10.', SubKeys[I]) = 1 then
-      begin
-        Result := True;
-        Exit;
-      end;
+      Result := True;
+      Exit;
     end;
   end;
+end;
+
+function HasDotNet10InRegView(const RootKey: Integer): Boolean;
+var
+  Names: TArrayOfString;
+begin
+  Result := False;
+  if RegGetValueNames(RootKey, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
+    if HasDotNet10VersionStrings(Names) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  if RegGetSubkeyNames(RootKey, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
+    if HasDotNet10VersionStrings(Names) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function HasDotNet10SharedFolder(const FrameworkName: String): Boolean;
+var
+  BaseDir: string;
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if IsWin64 then
+    BaseDir := ExpandConstant('{commonpf64}\dotnet\shared\') + FrameworkName
+  else
+    BaseDir := ExpandConstant('{commonpf}\dotnet\shared\') + FrameworkName;
+
+  if FindFirst(BaseDir + '\10.*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          if FileExists(BaseDir + '\' + FindRec.Name + '\' + FrameworkName + '.deps.json') then
+          begin
+            Result := True;
+            Exit;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function HasDotNet10DesktopRuntime(): Boolean;
+begin
+  Result :=
+    HasDotNet10InRegView(HKLM32) or
+    HasDotNet10InRegView(HKLM64) or
+    (HasDotNet10SharedFolder('Microsoft.WindowsDesktop.App') and HasDotNet10SharedFolder('Microsoft.NETCore.App'));
 end;
 
 function InitializeSetup(): Boolean;
