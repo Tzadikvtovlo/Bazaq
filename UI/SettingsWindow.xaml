@@ -116,7 +116,7 @@
                               Foreground="{DynamicResource TextPrimary}"
                               Margin="22,0,0,6"/>
                     <CheckBox x:Name="StartAsAdminCheck"
-                              Content="הפעל כמנהל בהפעלה (סריקת MFT מהירה ללא חלון UAC)"
+                              Content="הרשאת מנהל אוטומטית, עבור סריקה מלאה כולל קבצי מערכת"
                               Foreground="{DynamicResource TextPrimary}"
                               Margin="22,0,0,8"/>
                     <CheckBox x:Name="ShowTrayCheck" Content="הצג אייקון במגש המערכת" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
