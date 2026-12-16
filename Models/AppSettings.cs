@@ -24,6 +24,7 @@ public sealed class AppSettings
     public bool EnableIndexCache { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
     public bool StartMinimizedOnStartup { get; set; } = true;
+    public bool StartAsAdministratorOnStartup { get; set; } = false;
     public bool ShowTrayIcon { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
@@ -77,3 +78,4 @@ public sealed class AppSettings
         catch { }
     }
 }
+
