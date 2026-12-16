@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,6 +39,12 @@ public partial class SettingsWindow : Window
 
         VersionText.Text = $"בזק {UpdateChecker.CurrentVersionDisplay}";
         LoadSettingsToUi();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        ThemeManager.ApplyWindowChrome(this);
     }
 
     private void LoadSettingsToUi()
@@ -277,3 +284,4 @@ public partial class SettingsWindow : Window
         DialogResult = true;
     }
 }
+

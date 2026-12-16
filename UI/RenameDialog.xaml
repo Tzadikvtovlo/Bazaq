@@ -1,3 +1,4 @@
+
 <Window x:Class="Bazaq.UI.RenameDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -9,7 +10,8 @@
         ShowInTaskbar="False"
         FlowDirection="RightToLeft"
         Background="{DynamicResource BgWindow}"
-        Foreground="{DynamicResource TextPrimary}">
+        Foreground="{DynamicResource TextPrimary}"
+        FontFamily="Segoe UI Variable, Segoe UI, Tahoma">
     <StackPanel Margin="18">
         <TextBlock Text="הזן שם חדש:" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
         <TextBox x:Name="NameTextBox"
@@ -31,3 +33,4 @@
         </StackPanel>
     </StackPanel>
 </Window>
+

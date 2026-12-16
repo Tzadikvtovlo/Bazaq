@@ -1,6 +1,8 @@
+
 using System;
 using System.IO;
 using System.Windows;
+using Bazaq.Helpers;
 
 namespace Bazaq.UI;
 
@@ -13,6 +15,8 @@ public partial class RenameDialog : Window
         InitializeComponent();
         NewName = currentName;
         NameTextBox.Text = currentName;
+
+        SourceInitialized += (_, _) => ThemeManager.ApplyWindowChrome(this);
 
         Loaded += (_, _) =>
         {
@@ -43,3 +47,4 @@ public partial class RenameDialog : Window
         DialogResult = true;
     }
 }
+
