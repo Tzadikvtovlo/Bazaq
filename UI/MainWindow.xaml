@@ -1,3 +1,4 @@
+
 <Window x:Class="Bazaq.UI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -21,146 +22,14 @@
         <ui:SmartNameFlowDirectionConverter x:Key="SmartNameFlow"/>
         <ui:SmartNameTextAlignmentConverter x:Key="SmartNameAlign"/>
 
-        <!-- Input Container Border with MouseOver & KeyboardFocusWithin highlight -->
-        <Style x:Key="SearchInputBorderStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource BgInput}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
-                </Trigger>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Clean Borderless TextBox inside SearchInputBorderStyle -->
-        <Style x:Key="BorderlessSearchBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="Padding" Value="9,6"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-
-        <!-- Clean ComboBox for Light/Dark -->
-        <Style x:Key="ModernComboStyle" TargetType="ComboBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="Background" Value="{DynamicResource BgInput}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton x:Name="ToggleButton"
-                                          Focusable="False"
-                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                          ClickMode="Press">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Bd"
-                                                Background="{DynamicResource BgInput}"
-                                                BorderBrush="{DynamicResource BorderSubtle}"
-                                                BorderThickness="1"
-                                                CornerRadius="6">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="22"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Path Grid.Column="1"
-                                                      Data="M 0 0 L 4 4 L 8 0"
-                                                      Stroke="{DynamicResource TextSecondary}"
-                                                      StrokeThickness="1.5"
-                                                      HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-                            <ContentPresenter x:Name="ContentSite"
-                                              IsHitTestVisible="False"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              Margin="9,5,24,5"
-                                              VerticalAlignment="Center"
-                                              HorizontalAlignment="Left"/>
-                            <Popup x:Name="Popup"
-                                   Placement="Bottom"
-                                   IsOpen="{TemplateBinding IsDropDownOpen}"
-                                   AllowsTransparency="True"
-                                   Focusable="False"
-                                   PopupAnimation="Slide">
-                                <Border x:Name="DropDownBorder"
-                                        MinWidth="{TemplateBinding ActualWidth}"
-                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                        Background="{DynamicResource BgSurface}"
-                                        BorderBrush="{DynamicResource BorderStrong}"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Margin="0,3,0,0"
-                                        Padding="3">
-                                    <ScrollViewer SnapsToDevicePixels="True">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem">
-                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="Padding" Value="8,5"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ComboBoxItem">
-                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtle}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- GridView Column Header (Left in RTL = visual right) -->
         <Style TargetType="GridViewColumnHeader">
             <Setter Property="Background" Value="{DynamicResource BgSurfaceAlt}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="BorderThickness" Value="0,0,1,1"/>
-            <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -176,6 +45,10 @@
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="Center"/>
                             </Border>
+                            <Border Width="1"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,7"
+                                    Background="{DynamicResource BorderSubtle}"/>
                             <Thumb x:Name="PART_HeaderGripper"
                                    HorizontalAlignment="Right"
                                    Width="6"
@@ -199,7 +72,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Height" Value="30"/>
+            <Setter Property="Height" Value="31"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -226,7 +99,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="14,12,14,10">
+    <Grid Margin="16,12,16,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/> <!-- Header + Drives bar -->
             <RowDefinition Height="Auto"/> <!-- USB Arrival notification -->
@@ -236,7 +109,7 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Header & Drives Strip -->
-        <Grid Grid.Row="0" Margin="0,0,0,10">
+        <Grid Grid.Row="0" Margin="0,0,0,11">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -244,9 +117,9 @@
             </Grid.ColumnDefinitions>
 
             <!-- Brand -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-                <Image Source="pack://application:,,,/Assets/Bazaq.ico" Width="26" Height="26" Margin="0,0,8,0"/>
-                <TextBlock Text="בזק" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                <Image Source="pack://application:,,,/Assets/Bazaq.ico" Width="25" Height="25" Margin="0,0,8,0"/>
+                <TextBlock Text="בזק" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
             </StackPanel>
 
             <!-- Drives Chips -->
@@ -263,7 +136,7 @@
                         <Border CornerRadius="7"
                                 BorderThickness="1"
                                 Margin="0,2,6,2"
-                                Padding="8,4"
+                                Padding="9,4"
                                 Cursor="Hand"
                                 MouseLeftButtonUp="DriveChip_MouseLeftButtonUp">
                             <Border.Style>
@@ -271,6 +144,9 @@
                                     <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
                                     <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
                                     <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+                                        </Trigger>
                                         <DataTrigger Binding="{Binding IsSelectedFilter}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource AccentSubtle}"/>
                                             <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
@@ -278,15 +154,15 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock FontSize="12.5"
                                            FontWeight="SemiBold"
                                            Text="{Binding DisplayTitle}"
+                                           Foreground="{DynamicResource TextPrimary}"
                                            FlowDirection="LeftToRight"
                                            VerticalAlignment="Center"/>
                                 <TextBlock FontSize="11.5"
-                                           Foreground="{DynamicResource TextSecondary}"
+                                           Foreground="{DynamicResource TextMuted}"
                                            Text="•"
                                            Margin="5,0"
                                            VerticalAlignment="Center"/>
@@ -295,13 +171,14 @@
                                            Text="{Binding SummaryText}"
                                            VerticalAlignment="Center"/>
 
-                                <!-- Removable drive quick actions -->
+                                <!-- Removable drive quick actions (unified calm luxury pills) -->
                                 <StackPanel Orientation="Horizontal"
                                             Visibility="{Binding IsRemovable, Converter={StaticResource BoolVis}}"
                                             Margin="8,0,0,0">
                                     <Button Content="סרוק"
                                             Tag="{Binding Letter}"
                                             Style="{StaticResource ModernButtonStyle}"
+                                            Background="{DynamicResource BgSurfaceAlt}"
                                             Padding="7,2"
                                             FontSize="11.5"
                                             Margin="0,0,4,0"
@@ -310,7 +187,7 @@
                                     <Button Content="הוצא בבטחה"
                                             Tag="{Binding Letter}"
                                             Style="{StaticResource ModernButtonStyle}"
-                                            Foreground="{DynamicResource SuccessGreen}"
+                                            Background="{DynamicResource BgSurfaceAlt}"
                                             Padding="7,2"
                                             FontSize="11.5"
                                             ToolTip="שחרר ובצע הוצאה בטוחה של הכונן"
@@ -325,12 +202,16 @@
             <!-- Top Actions (Left side in RTL) -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="ElevateButton"
-                        Content="הפעל כמנהל (MFT)"
                         Style="{StaticResource ModernButtonStyle}"
-                        Foreground="{DynamicResource WarningAmber}"
                         Margin="0,0,6,0"
                         ToolTip="הפעל מחדש בהרשאות מנהל לסריקת NTFS MFT מיידית ומעקב חי"
-                        Click="ElevateButton_Click"/>
+                        Click="ElevateButton_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentPrimary}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="הפעל כמנהל (MFT)" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
                 <!-- Split Refresh Button (Refresh All + Per-Drive Dropdown) -->
                 <Border Background="{DynamicResource BgSurface}"
                         BorderBrush="{DynamicResource BorderSubtle}"
@@ -346,7 +227,7 @@
                                 Padding="10,5,7,5"
                                 ToolTip="סרוק מחדש את כל הכוננים"
                                 Click="RefreshAllButton_Click"/>
-                        <Border Width="1" Background="{DynamicResource BorderSubtle}" Margin="0,4"/>
+                        <Border Width="1" Background="{DynamicResource BorderSubtle}" Margin="0,5"/>
                         <Button x:Name="RefreshDropdownButton"
                                 Content="▾"
                                 Style="{StaticResource ModernButtonStyle}"
@@ -358,12 +239,14 @@
                                 Click="RefreshDropdownButton_Click"/>
                     </StackPanel>
                 </Border>
+
                 <Button x:Name="ThemeToggleButton"
                         Content="ערכת נושא"
                         Style="{StaticResource ModernButtonStyle}"
                         Margin="0,0,6,0"
                         ToolTip="החלף בין מצב בהיר לכהה"
                         Click="ThemeToggleButton_Click"/>
+
                 <Button x:Name="SettingsButton"
                         Content="הגדרות"
                         Style="{StaticResource ModernButtonStyle}"
@@ -371,7 +254,7 @@
             </StackPanel>
         </Grid>
 
-        <!-- 2. Smart USB Arrival Notification Strip -->
+        <!-- 2. Smart USB Arrival Notification Strip (unified accent surface) -->
         <Border Grid.Row="1"
                 x:Name="UsbBanner"
                 Visibility="Collapsed"
@@ -379,21 +262,25 @@
                 BorderBrush="{DynamicResource UsbBannerBorder}"
                 BorderThickness="1"
                 CornerRadius="8"
-                Padding="12,8"
-                Margin="0,0,0,10">
+                Padding="12,9"
+                Margin="0,0,0,11">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
+                <Border Width="3" CornerRadius="2" Background="{DynamicResource AccentPrimary}" Margin="0,1,10,1"/>
                 <TextBlock x:Name="UsbBannerText"
+                           Grid.Column="1"
                            VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimary}"
                            FontSize="13"
                            FontWeight="SemiBold"/>
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button Content="סרוק כונן כעת"
                             Style="{StaticResource AccentButtonStyle}"
-                            Padding="10,4"
+                            Padding="11,4"
                             Margin="0,0,6,0"
                             Click="UsbBannerScan_Click"/>
                     <Button Content="הוצא בבטחה"
@@ -403,7 +290,7 @@
                             Click="UsbBannerEject_Click"/>
                     <Button Content="סגור"
                             Style="{StaticResource ModernButtonStyle}"
-                            Padding="8,4"
+                            Padding="9,4"
                             Click="UsbBannerDismiss_Click"/>
                 </StackPanel>
             </Grid>
@@ -414,15 +301,15 @@
                 Background="{DynamicResource BgSurface}"
                 BorderBrush="{DynamicResource BorderSubtle}"
                 BorderThickness="1"
-                CornerRadius="8"
-                Padding="12"
-                Margin="0,0,0,10">
+                CornerRadius="9"
+                Padding="13"
+                Margin="0,0,0,11">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="9"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="9"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
@@ -434,7 +321,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="שם קובץ:" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="שם קובץ:" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
 
                     <Border Grid.Column="1" Margin="0,0,8,0" Style="{StaticResource SearchInputBorderStyle}">
                         <Grid>
@@ -500,7 +387,7 @@
                                       Unchecked="OptionToggle_Changed"/>
                         <ComboBox x:Name="ItemTypeCombo"
                                   Style="{StaticResource ModernComboStyle}"
-                                  Width="112"
+                                  Width="114"
                                   SelectionChanged="SearchCombo_Changed">
                             <ComboBoxItem Content="הכל" Tag="All" IsSelected="True"/>
                             <ComboBoxItem Content="קבצים בלבד" Tag="FilesOnly"/>
@@ -517,7 +404,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="תיקייה / נתיב:" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="תיקייה / נתיב:" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
 
                     <Border Grid.Column="1" Margin="0,0,8,0" Style="{StaticResource SearchInputBorderStyle}">
                         <Grid>
@@ -606,7 +493,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="גודל וסוג:" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="גודל וסוג:" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <ComboBox x:Name="SizeOpCombo"
@@ -641,9 +528,10 @@
                         </ComboBox>
 
                         <TextBlock Text="קטגוריה:" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,6,0"/>
+
                         <ComboBox x:Name="CategoryCombo"
                                   Style="{StaticResource ModernComboStyle}"
-                                  Width="130"
+                                  Width="132"
                                   SelectionChanged="SearchCombo_Changed">
                             <ComboBoxItem Content="כל הסוגים" Tag="All" IsSelected="True"/>
                             <ComboBoxItem Content="מסמכים" Tag="Documents"/>
@@ -683,7 +571,8 @@
                 Background="{DynamicResource BgSurface}"
                 BorderBrush="{DynamicResource BorderSubtle}"
                 BorderThickness="1"
-                CornerRadius="8">
+                CornerRadius="9"
+                ClipToBounds="True">
             <ListView x:Name="ResultsListView"
                       Background="Transparent"
                       BorderThickness="0"
@@ -807,7 +696,7 @@
         </Border>
 
         <!-- 5. Clean Status Bar -->
-        <Grid Grid.Row="4" Margin="2,8,2,0">
+        <Grid Grid.Row="4" Margin="2,9,2,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -825,3 +714,4 @@
         </Grid>
     </Grid>
 </Window>
+

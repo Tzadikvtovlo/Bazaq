@@ -1,3 +1,4 @@
+
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -99,6 +100,7 @@ public partial class MainWindow : Window
         var helper = new WindowInteropHelper(this);
         _hwndSource = HwndSource.FromHwnd(helper.Handle);
         _hwndSource?.AddHook(WndProc);
+        ThemeManager.ApplyWindowChrome(this);
         RegisterConfiguredHotKey();
     }
 
@@ -139,7 +141,11 @@ public partial class MainWindow : Window
         if (msg == Win32Native.WM_DEVICECHANGE)
         {
             int evt = wParam.ToInt32();
-            if (lParam != IntPtr.Zero &&
+            if (evt == Win32Native.DBT_DEVNODES_CHANGED)
+            {
+                Dispatcher.BeginInvoke(() => _indexManager.HandleTopologyChanged());
+            }
+            else if (lParam != IntPtr.Zero &&
                 (evt == Win32Native.DBT_DEVICEARRIVAL ||
                  evt == Win32Native.DBT_DEVICEQUERYREMOVE ||
                  evt == Win32Native.DBT_DEVICEREMOVEPENDING ||
@@ -175,6 +181,10 @@ public partial class MainWindow : Window
                             });
                         }
                     }
+                }
+                else if (evt == Win32Native.DBT_DEVICEARRIVAL)
+                {
+                    Dispatcher.BeginInvoke(() => _indexManager.HandleTopologyChanged());
                 }
             }
         }
@@ -244,6 +254,13 @@ public partial class MainWindow : Window
             _pendingBannerDriveLetter = drv.Letter;
             UsbBannerText.Text = $"זוהה כונן חיצוני / נשלף {drv.DisplayTitle} — לחץ לסריקה מהירה (ללא נעילת הכונן בעת ניתוק)";
             UsbBanner.Visibility = Visibility.Visible;
+            if (!IsVisible || WindowState == WindowState.Minimized)
+            {
+                _app.TrayManager?.ShowBriefPushNotification(
+                    "זוהה כונן חיצוני",
+                    $"הכונן {drv.DisplayTitle} חובר — לחץ לפתיחת בזק לסריקה מהירה",
+                    4000);
+            }
         });
     }
 
@@ -1165,3 +1182,4 @@ public partial class MainWindow : Window
         Win32Native.ShellExecuteExW(ref sei);
     }
 }
+
