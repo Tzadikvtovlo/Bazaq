@@ -1,3 +1,4 @@
+
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -27,7 +28,10 @@ internal static class Win32Native
     public const uint IOCTL_STORAGE_EJECT_MEDIA = 0x002D4808;
     public const uint IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x002D1080;
     public const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    public const byte StorageBusType1394 = 0x04;
     public const byte StorageBusTypeUsb = 0x07;
+    public const byte StorageBusTypeSd = 0x0C;
+    public const byte StorageBusTypeMmc = 0x0D;
 
     public const int ERROR_HANDLE_EOF = 38;
     public const int ERROR_JOURNAL_ENTRY_DELETED = 1181;
@@ -44,6 +48,7 @@ internal static class Win32Native
     // WM_DEVICECHANGE
     public const int WM_DEVICECHANGE = 0x0219;
     public const int WM_HOTKEY = 0x0312;
+    public const int DBT_DEVNODES_CHANGED = 0x0007;
     public const int DBT_DEVICEARRIVAL = 0x8000;
     public const int DBT_DEVICEQUERYREMOVE = 0x8001;
     public const int DBT_DEVICEREMOVEPENDING = 0x8003;
@@ -413,6 +418,14 @@ internal static class Win32Native
         public uint nFileSizeLow;
     }
 
+    public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    public const int DWMWA_BORDER_COLOR = 34;
+    public const int DWMWA_CAPTION_COLOR = 35;
+    public const int DWMWA_TEXT_COLOR = 36;
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool GetFileAttributesExW(
         string lpFileName,
@@ -420,3 +433,4 @@ internal static class Win32Native
         out WIN32_FILE_ATTRIBUTE_DATA lpFileInformation);
 
 }
+
