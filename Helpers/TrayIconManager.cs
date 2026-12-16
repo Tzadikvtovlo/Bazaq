@@ -1,3 +1,4 @@
+
 using System;
 using System.Drawing;
 using System.Linq;
@@ -50,6 +51,7 @@ public sealed class TrayIconManager : IDisposable
         };
 
         _notifyIcon.DoubleClick += (_, _) => _showWindowAction();
+        _notifyIcon.BalloonTipClicked += (_, _) => _showWindowAction();
         _notifyIcon.MouseClick += (_, e) =>
         {
             if (e.Button == WinForms.MouseButtons.Left)
@@ -229,3 +231,4 @@ public sealed class TrayIconManager : IDisposable
         _balloonIcon?.Dispose();
     }
 }
+

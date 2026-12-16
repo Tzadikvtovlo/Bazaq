@@ -1,7 +1,10 @@
+
 using System;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Bazaq.Models;
+using Bazaq.Native;
 using Microsoft.Win32;
 using MediaColor = System.Windows.Media.Color;
 
@@ -25,50 +28,88 @@ public static class ThemeManager
 
         if (dark)
         {
-            SetBrush(res, "BgWindow", "#18191C");
-            SetBrush(res, "BgSurface", "#212328");
-            SetBrush(res, "BgSurfaceAlt", "#282B32");
-            SetBrush(res, "BgInput", "#1B1D21");
-            SetBrush(res, "BgHover", "#2E323A");
-            SetBrush(res, "BgSelected", "#1E3A5F");
-            SetBrush(res, "BorderSubtle", "#32353D");
-            SetBrush(res, "BorderStrong", "#464B57");
-            SetBrush(res, "TextPrimary", "#F3F4F6");
-            SetBrush(res, "TextSecondary", "#A1A7B3");
-            SetBrush(res, "TextMuted", "#767D8A");
-            SetBrush(res, "AccentPrimary", "#3B82F6");
-            SetBrush(res, "AccentHover", "#60A5FA");
-            SetBrush(res, "AccentSubtle", "#1E2D45");
+            SetBrush(res, "BgWindow", "#0F1115");
+            SetBrush(res, "BgSurface", "#161920");
+            SetBrush(res, "BgSurfaceAlt", "#1C2029");
+            SetBrush(res, "BgInput", "#12141A");
+            SetBrush(res, "BgHover", "#222733");
+            SetBrush(res, "BgSelected", "#1F2D4A");
+            SetBrush(res, "BorderSubtle", "#252A36");
+            SetBrush(res, "BorderStrong", "#363D4F");
+            SetBrush(res, "TextPrimary", "#F1F3F7");
+            SetBrush(res, "TextSecondary", "#9AA3B2");
+            SetBrush(res, "TextMuted", "#646D7E");
+            SetBrush(res, "AccentPrimary", "#5E81F4");
+            SetBrush(res, "AccentHover", "#7493F7");
+            SetBrush(res, "AccentSubtle", "#192236");
+            SetBrush(res, "AccentBorder", "#2D3E63");
             SetBrush(res, "AccentText", "#FFFFFF");
-            SetBrush(res, "UsbBannerBg", "#1B2E26");
-            SetBrush(res, "UsbBannerBorder", "#2D5A45");
-            SetBrush(res, "SuccessGreen", "#34D399");
-            SetBrush(res, "DangerRed", "#F87171");
-            SetBrush(res, "WarningAmber", "#FBBF24");
+            SetBrush(res, "UsbBannerBg", "#192236");
+            SetBrush(res, "UsbBannerBorder", "#2D3E63");
+            SetBrush(res, "SuccessGreen", "#4ADE80");
+            SetBrush(res, "DangerRed", "#EF6B6B");
+            SetBrush(res, "WarningAmber", "#E5B567");
         }
         else
         {
-            SetBrush(res, "BgWindow", "#F4F6F9");
+            SetBrush(res, "BgWindow", "#F5F6F8");
             SetBrush(res, "BgSurface", "#FFFFFF");
-            SetBrush(res, "BgSurfaceAlt", "#F8FAFC");
-            SetBrush(res, "BgInput", "#FFFFFF");
-            SetBrush(res, "BgHover", "#EEF2F6");
-            SetBrush(res, "BgSelected", "#DBEAFE");
-            SetBrush(res, "BorderSubtle", "#E2E8F0");
-            SetBrush(res, "BorderStrong", "#CBD5E1");
-            SetBrush(res, "TextPrimary", "#0F172A");
-            SetBrush(res, "TextSecondary", "#475569");
-            SetBrush(res, "TextMuted", "#94A3B8");
-            SetBrush(res, "AccentPrimary", "#2563EB");
-            SetBrush(res, "AccentHover", "#1D4ED8");
-            SetBrush(res, "AccentSubtle", "#EFF6FF");
+            SetBrush(res, "BgSurfaceAlt", "#F0F2F5");
+            SetBrush(res, "BgInput", "#FAFBFD");
+            SetBrush(res, "BgHover", "#ECEFF4");
+            SetBrush(res, "BgSelected", "#E5ECFC");
+            SetBrush(res, "BorderSubtle", "#E3E6EC");
+            SetBrush(res, "BorderStrong", "#C9CFD9");
+            SetBrush(res, "TextPrimary", "#141821");
+            SetBrush(res, "TextSecondary", "#525B6C");
+            SetBrush(res, "TextMuted", "#8B93A3");
+            SetBrush(res, "AccentPrimary", "#3B5BDB");
+            SetBrush(res, "AccentHover", "#2F4BC4");
+            SetBrush(res, "AccentSubtle", "#EEF2FF");
+            SetBrush(res, "AccentBorder", "#C7D4FA");
             SetBrush(res, "AccentText", "#FFFFFF");
-            SetBrush(res, "UsbBannerBg", "#ECFDF5");
-            SetBrush(res, "UsbBannerBorder", "#A7F3D0");
-            SetBrush(res, "SuccessGreen", "#059669");
+            SetBrush(res, "UsbBannerBg", "#EEF2FF");
+            SetBrush(res, "UsbBannerBorder", "#C7D4FA");
+            SetBrush(res, "SuccessGreen", "#16A34A");
             SetBrush(res, "DangerRed", "#DC2626");
-            SetBrush(res, "WarningAmber", "#D97706");
+            SetBrush(res, "WarningAmber", "#B45309");
         }
+
+        if (System.Windows.Application.Current is not null)
+        {
+            foreach (Window win in System.Windows.Application.Current.Windows)
+                ApplyWindowChrome(win);
+        }
+    }
+
+    public static void ApplyWindowChrome(Window window)
+    {
+        try
+        {
+            IntPtr hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+
+            int useDark = IsCurrentlyDark ? 1 : 0;
+            Win32Native.DwmSetWindowAttribute(hwnd, Win32Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+
+            int captionColor = IsCurrentlyDark ? ToColorRef("#0F1115") : ToColorRef("#F5F6F8");
+            int textColor = IsCurrentlyDark ? ToColorRef("#F1F3F7") : ToColorRef("#141821");
+            int borderColor = IsCurrentlyDark ? ToColorRef("#252A36") : ToColorRef("#E3E6EC");
+
+            Win32Native.DwmSetWindowAttribute(hwnd, Win32Native.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
+            Win32Native.DwmSetWindowAttribute(hwnd, Win32Native.DWMWA_TEXT_COLOR, ref textColor, sizeof(int));
+            Win32Native.DwmSetWindowAttribute(hwnd, Win32Native.DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
+        }
+        catch
+        {
+            // Older Windows 10 builds ignore DWM caption colors gracefully
+        }
+    }
+
+    private static int ToColorRef(string hex)
+    {
+        var c = (MediaColor)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+        return c.R | (c.G << 8) | (c.B << 16);
     }
 
     private static bool DetectSystemDarkMode()
@@ -93,3 +134,4 @@ public static class ThemeManager
         res[key] = brush;
     }
 }
+
