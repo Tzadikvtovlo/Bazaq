@@ -1,3 +1,4 @@
+
 #ifndef AppVersion
   #define AppVersion "1.2.0"
 #endif
@@ -23,7 +24,7 @@ DefaultDirName={autopf}\Bazaq
 DefaultGroupName=בזק (Bazaq)
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=Bazaq-v{#AppVersion}-Setup
+OutputBaseFilename=Bazaq-v{#AppVersion}-Setup-Lite
 SetupIconFile={#IconPath}
 UninstallDisplayIcon={app}\Bazaq.exe
 Compression=lzma2/max
@@ -89,3 +90,4 @@ begin
     end;
   end;
 end;
+
