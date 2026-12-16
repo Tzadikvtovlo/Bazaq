@@ -1,4 +1,3 @@
-
 <Window x:Class="Bazaq.UI.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -107,13 +106,17 @@
                 <StackPanel>
                     <TextBlock Text="מערכת, מגש ועיצוב" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
                     <CheckBox x:Name="StartWithWindowsCheck"
-                              Content="הפעל אוטומטית עם עליית Windows (ללא חלון UAC בהרשאות מנהל)"
+                              Content="הפעל אוטומטית עם עליית Windows"
                               Foreground="{DynamicResource TextPrimary}"
                               Checked="StartWithWindowsCheck_Changed"
                               Unchecked="StartWithWindowsCheck_Changed"
                               Margin="0,0,0,6"/>
                     <CheckBox x:Name="StartMinimizedCheck"
                               Content="מזער אוטומטית למגש המשימות בעת עליית Windows"
+                              Foreground="{DynamicResource TextPrimary}"
+                              Margin="22,0,0,6"/>
+                    <CheckBox x:Name="StartAsAdminCheck"
+                              Content="הפעל כמנהל בהפעלה (סריקת MFT מהירה ללא חלון UAC)"
                               Foreground="{DynamicResource TextPrimary}"
                               Margin="22,0,0,8"/>
                     <CheckBox x:Name="ShowTrayCheck" Content="הצג אייקון במגש המערכת" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>

@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,6 +22,8 @@ public partial class SettingsWindow : Window
 
     private uint _capturedModifiers;
     private uint _capturedVk;
+    private bool _initialElevatedTaskPresent;
+    private bool _initialStartAsAdmin;
 
     public bool DrivesSelectionChanged { get; private set; }
     public bool HotKeyChanged { get; private set; }
@@ -58,9 +59,13 @@ public partial class SettingsWindow : Window
         UpdateClearCacheButtonLabel();
         AutoIndexUsbCheck.IsChecked = _settings.AutoIndexRemovableDrives;
 
+        _initialElevatedTaskPresent = StartupTaskHelper.IsElevatedStartupTaskPresent();
+        _initialStartAsAdmin = _settings.StartAsAdministratorOnStartup || (_settings.StartWithWindows && _initialElevatedTaskPresent);
+
         StartWithWindowsCheck.IsChecked = _settings.StartWithWindows;
         StartMinimizedCheck.IsChecked = _settings.StartMinimizedOnStartup;
-        StartMinimizedCheck.IsEnabled = _settings.StartWithWindows;
+        StartAsAdminCheck.IsChecked = _initialStartAsAdmin;
+        UpdateStartupSubOptionsState();
 
         ShowTrayCheck.IsChecked = _settings.ShowTrayIcon;
         MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
@@ -116,8 +121,16 @@ public partial class SettingsWindow : Window
 
     private void StartWithWindowsCheck_Changed(object sender, RoutedEventArgs e)
     {
+        UpdateStartupSubOptionsState();
+    }
+
+    private void UpdateStartupSubOptionsState()
+    {
+        bool enabled = StartWithWindowsCheck.IsChecked == true;
         if (StartMinimizedCheck is not null)
-            StartMinimizedCheck.IsEnabled = StartWithWindowsCheck.IsChecked == true;
+            StartMinimizedCheck.IsEnabled = enabled;
+        if (StartAsAdminCheck is not null)
+            StartAsAdminCheck.IsEnabled = enabled;
     }
 
     private void AddExcludedFolder_Click(object sender, RoutedEventArgs e)
@@ -228,6 +241,7 @@ public partial class SettingsWindow : Window
 
         _settings.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
         _settings.StartMinimizedOnStartup = StartMinimizedCheck.IsChecked == true;
+        _settings.StartAsAdministratorOnStartup = StartAsAdminCheck.IsChecked == true;
         _settings.ShowTrayIcon = ShowTrayCheck.IsChecked == true;
         _settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
         _settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
@@ -275,9 +289,63 @@ public partial class SettingsWindow : Window
                                  !prevExcludedFolders.SetEquals(newExcludedFolders) ||
                                  (!prevCalcSizes && _settings.CalculateFolderSizes);
 
-        if (prevStartup != _settings.StartWithWindows || prevStartMin != _settings.StartMinimizedOnStartup)
+        bool startupChanged =
+            prevStartup != _settings.StartWithWindows ||
+            prevStartMin != _settings.StartMinimizedOnStartup ||
+            _initialStartAsAdmin != _settings.StartAsAdministratorOnStartup ||
+            (_settings.StartWithWindows && _settings.StartAsAdministratorOnStartup != _initialElevatedTaskPresent) ||
+            (!_settings.StartWithWindows && _initialElevatedTaskPresent);
+
+        if (startupChanged)
         {
-            StartupTaskHelper.SetStartup(_settings.StartWithWindows, _settings.StartMinimizedOnStartup, _indexManager.IsAdministrator);
+            var startupResult = StartupTaskHelper.SetStartup(
+                _settings.StartWithWindows,
+                _settings.StartMinimizedOnStartup,
+                _settings.StartAsAdministratorOnStartup,
+                _indexManager.IsAdministrator);
+
+            if (!startupResult.Success)
+            {
+                if (_settings.StartWithWindows && _settings.StartAsAdministratorOnStartup)
+                {
+                    _settings.StartAsAdministratorOnStartup = false;
+                    var fallbackResult = StartupTaskHelper.SetStartup(
+                        _settings.StartWithWindows,
+                        _settings.StartMinimizedOnStartup,
+                        startAsAdmin: false,
+                        _indexManager.IsAdministrator);
+
+                    string msg = startupResult.UserCancelled
+                        ? (fallbackResult.Success
+                            ? "לא ניתנה הרשאת מנהל (UAC), ולכן ההפעלה האוטומטית הוגדרה במצב רגיל (ללא הרשאות מנהל)."
+                            : $"לא ניתנה הרשאת מנהל (UAC): {startupResult.ErrorMessage}")
+                        : $"הגדרת ההפעלה כמנהל נכשלה:\n{startupResult.ErrorMessage}";
+
+                    System.Windows.MessageBox.Show(
+                        this,
+                        msg,
+                        "הגדרת הפעלה כמנהל",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+
+                    if (!fallbackResult.Success)
+                        _settings.StartWithWindows = prevStartup;
+                }
+                else
+                {
+                    if (_initialElevatedTaskPresent)
+                    {
+                        _settings.StartWithWindows = true;
+                        _settings.StartAsAdministratorOnStartup = true;
+                    }
+                    System.Windows.MessageBox.Show(
+                        this,
+                        $"עדכון הגדרת ההפעלה האוטומטית נכשל:\n{startupResult.ErrorMessage}",
+                        "הגדרות הפעלה",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+            }
         }
 
         _settings.Save();
