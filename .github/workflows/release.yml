@@ -1,19 +1,20 @@
+
 name: Build & Release Installer
 
 on:
   push:
     branches: [main, master]
     paths:
-      - 'app.manifest'
-      - 'Bazaq.csproj'
-      - 'packaging/**'
-      - '.github/workflows/release.yml'
+      - "app.manifest"
+      - "Bazaq.csproj"
+      - "packaging/**"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
     inputs:
       version:
-        description: 'גרסה מפורשת לפרסום (לדוגמה 1.1.0, אופציונלי)'
+        description: "גרסה מפורשת לפרסום (לדוגמה 1.3.0, אופציונלי)"
         type: string
-        default: ''
+        default: ""
 
 permissions:
   contents: write
@@ -35,8 +36,8 @@ jobs:
         shell: pwsh
         run: |
           function Parse-Ver([string]$raw) {
-            $clean = $raw.Trim().TrimStart('v', 'V')
-            if ($clean -match '^(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$') {
+            $clean = $raw.Trim().TrimStart("v", "V")
+            if ($clean -match "^(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$") {
               return [pscustomobject]@{
                 Major = [int]$Matches[1]
                 Minor = [int]$Matches[2]
@@ -49,18 +50,16 @@ jobs:
           }
 
           $chosen = $null
-          $ref = '${{ github.ref }}'
           $inputVer = '${{ inputs.version }}'
-
           if (-not [string]::IsNullOrWhiteSpace($inputVer)) {
             $chosen = Parse-Ver $inputVer
             if (-not $chosen) { throw "Invalid explicit version: $inputVer" }
           } else {
-            [xml]$csproj = Get-Content 'Bazaq.csproj' -Raw -Encoding UTF8
+            [xml]$csproj = Get-Content "Bazaq.csproj" -Raw -Encoding UTF8
             $csVerStr = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
             $csVer = if ($csVerStr) { Parse-Ver $csVerStr } else { $null }
 
-            [xml]$manifest = Get-Content 'app.manifest' -Raw -Encoding UTF8
+            [xml]$manifest = Get-Content "app.manifest" -Raw -Encoding UTF8
             $mfVerStr = $manifest.assembly.assemblyIdentity.version
             $mfVer = if ($mfVerStr) { Parse-Ver $mfVerStr } else { $null }
 
@@ -71,7 +70,7 @@ jobs:
             } elseif ($mfVer) {
               $chosen = $mfVer
             } else {
-              throw 'Could not determine version from Bazaq.csproj or app.manifest'
+              throw "Could not determine version from Bazaq.csproj or app.manifest"
             }
           }
 
@@ -99,26 +98,46 @@ jobs:
             -o artifacts/portable
           Copy-Item artifacts/portable/Bazaq.exe "artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe" -Force
 
-      - name: Build Installer EXE (Inno Setup)
+      - name: Download .NET 10 Desktop Runtime (x64)
         shell: pwsh
         run: |
-          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          $runtimeUrl = "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe"
+          $runtimeOut = "artifacts/windowsdesktop-runtime-10.0-win-x64.exe"
+          Invoke-WebRequest -Uri $runtimeUrl -OutFile $runtimeOut -MaximumRedirection 10 -UseBasicParsing
+          $len = (Get-Item $runtimeOut).Length
+          Write-Host "Downloaded .NET 10 Desktop Runtime: $len bytes"
+          if ($len -lt 20000000) { throw "Runtime download too small ($len bytes)" }
+
+      - name: Build Lite & Full Installers (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          $issPath = (Resolve-Path 'packaging/BazaqSetup.iss').Path
-          [IO.File]::WriteAllText($issPath, [IO.File]::ReadAllText($issPath), [Text.UTF8Encoding]::new($true))
+          $exePath = (Resolve-Path "artifacts/portable/Bazaq.exe").Path
+          $runtimePath = (Resolve-Path "artifacts/windowsdesktop-runtime-10.0-win-x64.exe").Path
+          $iconPath = (Resolve-Path "Assets/Bazaq.ico").Path
+          $outDir = (Resolve-Path "artifacts").Path
 
-          $exePath = (Resolve-Path 'artifacts/portable/Bazaq.exe').Path
-          $iconPath = (Resolve-Path 'Assets/Bazaq.ico').Path
-          $outDir = (Resolve-Path 'artifacts').Path
-
-          & $iscc $issPath `
+          $liteIss = (Resolve-Path "packaging/BazaqSetup.iss").Path
+          [IO.File]::WriteAllText($liteIss, [IO.File]::ReadAllText($liteIss), [Text.UTF8Encoding]::new($true))
+          & $iscc $liteIss `
             "/DAppVersion=${{ steps.ver.outputs.version }}" `
             "/DExePath=$exePath" `
             "/DIconPath=$iconPath" `
             "/DOutputDir=$outDir"
-          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "Lite ISCC failed with exit code $LASTEXITCODE" }
+
+          $fullIss = (Resolve-Path "packaging/BazaqFullSetup.iss").Path
+          [IO.File]::WriteAllText($fullIss, [IO.File]::ReadAllText($fullIss), [Text.UTF8Encoding]::new($true))
+          & $iscc $fullIss `
+            "/DAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DExePath=$exePath" `
+            "/DRuntimeExePath=$runtimePath" `
+            "/DIconPath=$iconPath" `
+            "/DOutputDir=$outDir"
+          if ($LASTEXITCODE -ne 0) { throw "Full ISCC failed with exit code $LASTEXITCODE" }
 
       - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
@@ -130,11 +149,14 @@ jobs:
           body: |
             גרסה `${{ steps.ver.outputs.tag }}` (קומיט `${{ steps.ver.outputs.sha }}`).
 
-            ### הורדות זמינות:
-            - **קובץ התקנה (`Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe`)**: התקנה מסודרת ל־Windows עם קיצורי דרך והסרה מלוח הבקרה.
-            - **גרסה ניידת (`Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe`)**: קובץ EXE יחיד להרצה ישירה מכל תיקייה או דיסק־און־קי ללא התקנה.
-
-            > דורש Windows 10 / 11 (x64) ו־[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).
+            ### הורדות זמינות (Windows 10 / 11 x64):
+            - **חבילה משולבת מלאה (`Bazaq-v${{ steps.ver.outputs.version }}-Full-Setup.exe`)** — מומלץ למחשבים ללא `.NET 10` (כולל אופליין): מתקין אוטומטית את התלויות במידת הצורך, ואז מציע לבחור בין **התקנה קבועה במחשב** לבין **יצירת קובץ נייד קליל**.
+            - **קובץ נייד קליל (`Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe`)** — קובץ יחיד (~360 KB) להרצה ישירה מכל תיקייה או דיסק־און־קי (דורש `.NET 10 Desktop Runtime`).
+            - **קובץ התקנה קליל (`Bazaq-v${{ steps.ver.outputs.version }}-Setup-Lite.exe`)** — התקנה מסודרת ל־Windows עם קיצורי דרך והסרה מלוח הבקרה (דורש `.NET 10 Desktop Runtime`).
+            - **תלויות בלבד (`windowsdesktop-runtime-10.0-win-x64.exe`)** — המתקין הרשמי של Microsoft עבור `.NET 10 Desktop Runtime (x64)` להורדה בנפרד.
           files: |
-            artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe
+            artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Full-Setup.exe
             artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe
+            artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Setup-Lite.exe
+            artifacts/windowsdesktop-runtime-10.0-win-x64.exe
+
