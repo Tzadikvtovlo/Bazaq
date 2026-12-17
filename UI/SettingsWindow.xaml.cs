@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Bazaq.Helpers;
 using Bazaq.Indexing;
 using Bazaq.Models;
@@ -26,8 +27,12 @@ public partial class SettingsWindow : Window
     private bool _initialStartAsAdmin;
 
     public bool DrivesSelectionChanged { get; private set; }
+    public bool WatchSettingChanged { get; private set; }
     public bool HotKeyChanged { get; private set; }
     public bool ThemeChanged { get; private set; }
+
+    private double _targetScrollOffset;
+    private bool _isSmoothScrolling;
 
     public SettingsWindow(AppSettings settings, DriveIndexManager indexManager)
     {
@@ -132,10 +137,13 @@ public partial class SettingsWindow : Window
             char ltr = char.ToUpperInvariant(di.Name[0]);
             var cb = new CheckBox
             {
-                Content = $"{ltr}: ({di.DriveFormat})",
+                Content = new TextBlock
+                {
+                    Text = $"{ltr}: ({di.DriveFormat})",
+                    FlowDirection = System.Windows.FlowDirection.LeftToRight
+                },
                 IsChecked = !_settings.ExcludedFixedDrives.Contains(ltr),
                 Margin = new Thickness(0, 0, 16, 4),
-                FlowDirection = System.Windows.FlowDirection.LeftToRight,
                 Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary")
             };
             _driveCheckBoxes[ltr] = cb;
@@ -150,6 +158,74 @@ public partial class SettingsWindow : Window
     private void StartWithWindowsCheck_Changed(object sender, RoutedEventArgs e)
     {
         UpdateStartupSubOptionsState();
+    }
+
+    private void SettingsScrollViewer_ManipulationBoundaryFeedback(object? sender, ManipulationBoundaryFeedbackEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void SettingsScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!_isSmoothScrolling)
+            _targetScrollOffset = SettingsScrollViewer.VerticalOffset;
+    }
+
+    private void SettingsScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+
+        // Allow inner ExcludedFoldersList to scroll if hovered and overflowed
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            DependencyObject? cur = dep;
+            while (cur is not null && cur != SettingsScrollViewer)
+            {
+                if (cur == ExcludedFoldersList && ExcludedFoldersList.Items.Count > 4)
+                    return;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+        }
+
+        e.Handled = true;
+        double maxOffset = SettingsScrollViewer.ScrollableHeight;
+        if (maxOffset <= 0) return;
+
+        if (!_isSmoothScrolling)
+            _targetScrollOffset = SettingsScrollViewer.VerticalOffset;
+
+        _targetScrollOffset = Math.Clamp(_targetScrollOffset - (e.Delta * 0.6), 0, maxOffset);
+
+        if (!_isSmoothScrolling)
+        {
+            _isSmoothScrolling = true;
+            CompositionTarget.Rendering += OnSmoothScrollFrame;
+        }
+    }
+
+    private void OnSmoothScrollFrame(object? sender, EventArgs e)
+    {
+        double current = SettingsScrollViewer.VerticalOffset;
+        double diff = _targetScrollOffset - current;
+        if (Math.Abs(diff) <= 0.45)
+        {
+            SettingsScrollViewer.ScrollToVerticalOffset(_targetScrollOffset);
+            CompositionTarget.Rendering -= OnSmoothScrollFrame;
+            _isSmoothScrolling = false;
+            return;
+        }
+
+        SettingsScrollViewer.ScrollToVerticalOffset(current + (diff * 0.34));
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_isSmoothScrolling)
+        {
+            CompositionTarget.Rendering -= OnSmoothScrollFrame;
+            _isSmoothScrolling = false;
+        }
+        base.OnClosed(e);
     }
 
     private void UpdateStartupSubOptionsState()
@@ -314,9 +390,9 @@ public partial class SettingsWindow : Window
         var newExcludedDrives = new HashSet<char>(_settings.ExcludedFixedDrives);
         var newExcludedFolders = new HashSet<string>(_settings.ExcludedFolders, StringComparer.OrdinalIgnoreCase);
 
+        WatchSettingChanged = prevWatch != _settings.WatchFixedNtfsDrives;
         DrivesSelectionChanged = !prevExcludedDrives.SetEquals(newExcludedDrives) ||
                                  !prevExcludedFolders.SetEquals(newExcludedFolders) ||
-                                 prevWatch != _settings.WatchFixedNtfsDrives ||
                                  (!prevCalcSizes && _settings.CalculateFolderSizes);
 
         bool startupChanged =

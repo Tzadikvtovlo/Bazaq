@@ -19,7 +19,14 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SettingsScrollViewer"
+                      Grid.Row="0"
+                      VerticalScrollBarVisibility="Auto"
+                      CanContentScroll="False"
+                      PanningMode="VerticalOnly"
+                      PreviewMouseWheel="SettingsScrollViewer_PreviewMouseWheel"
+                      ManipulationBoundaryFeedback="SettingsScrollViewer_ManipulationBoundaryFeedback"
+                      ScrollChanged="SettingsScrollViewer_ScrollChanged">
             <StackPanel Margin="18,16,18,12">
             <!-- Search & Indexing -->
             <Border Background="{DynamicResource BgSurface}"
@@ -34,7 +41,11 @@
                     <CheckBox x:Name="ClearWhenEmptyCheck" Content="נקה תוצאות כשכל שדות החיפוש ריקים" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="IgnoreHiddenCheck" Content="התעלם מקבצים ותיקיות מוסתרים (Hidden)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="CalcFolderSizesCheck" Content="חשב גדלי תיקיות (מוסיף שלב חישוב בסיום הסריקה)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
-                    <CheckBox x:Name="WatchNtfsCheck" Content="מעקב חי בזמן אמת אחר שינויי קבצים בכוננים קבועים" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
+                    <CheckBox x:Name="WatchNtfsCheck"
+                              Content="מעקב חי בזמן אמת אחר שינויי קבצים בכוננים קבועים"
+                              ToolTip="מעדכן קבצים חדשים ומחיקות אוטומטית ברקע. במצב רגיל צורך מעט יותר זיכרון (RAM) בכוננים גדולים; במצב מנהל ההשפעה מזערית."
+                              Foreground="{DynamicResource TextPrimary}"
+                              Margin="0,0,0,7"/>
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="ClearCacheBtn"
                                 DockPanel.Dock="Right"

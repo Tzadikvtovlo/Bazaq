@@ -58,6 +58,7 @@ public partial class MainWindow : Window
     private FileEntry[]? _cachedAllMatches;
     private long _indexGeneration;
 
+    private int _lastTotalMatches = -1;
     private Point _dragStartPoint;
     private bool _isDragging;
 
@@ -215,10 +216,11 @@ public partial class MainWindow : Window
         InvalidateFilterCache();
         Dispatcher.BeginInvoke(() =>
         {
-            UpdateIdleStatus();
             var q = BuildSearchQuery();
-            if (!(q.ClearWhenEmpty && q.IsEffectivelyEmpty))
-                ScheduleSearch(immediate: true);
+            if (q.ClearWhenEmpty && q.IsEffectivelyEmpty)
+                UpdateIdleStatus();
+            else
+                ScheduleSearch(immediate: false, backgroundRefresh: true);
         });
     }
 
@@ -448,7 +450,7 @@ public partial class MainWindow : Window
 
     private void SearchNowButton_Click(object sender, RoutedEventArgs e) => ScheduleSearch(immediate: true);
 
-    private void ScheduleSearch(bool immediate, bool sortOnly = false)
+    private void ScheduleSearch(bool immediate, bool sortOnly = false, bool backgroundRefresh = false)
     {
         _searchDebounceCts?.Cancel();
         var debounceCts = new CancellationTokenSource();
@@ -463,7 +465,7 @@ public partial class MainWindow : Window
             try
             {
                 if (!immediate)
-                    await Task.Delay(15, debounceCts.Token).ConfigureAwait(false);
+                    await Task.Delay(backgroundRefresh ? 320 : 15, debounceCts.Token).ConfigureAwait(false);
 
                 if (debounceCts.Token.IsCancellationRequested) return;
 
@@ -519,6 +521,17 @@ public partial class MainWindow : Window
 
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    if (backgroundRefresh &&
+                        string.IsNullOrEmpty(res.ErrorMessage) &&
+                        !(query.ClearWhenEmpty && query.IsEffectivelyEmpty) &&
+                        _lastTotalMatches == res.TotalMatches &&
+                        ResultsListView.ItemsSource is FileEntry[] prevItems &&
+                        AreSameResultSequence(prevItems, res.DisplayItems))
+                    {
+                        return;
+                    }
+
+                    _lastTotalMatches = res.TotalMatches;
                     ResultsListView.ItemsSource = res.DisplayItems;
 
                     if (!string.IsNullOrEmpty(res.ErrorMessage))
@@ -545,6 +558,21 @@ public partial class MainWindow : Window
                 // Superseded by newer search
             }
         });
+    }
+
+    private static bool AreSameResultSequence(FileEntry[] a, FileEntry[] b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (!ReferenceEquals(a[i], b[i]) &&
+                !string.Equals(a[i].FullPath, b[i].FullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static string BuildFilterSignature(SearchQuery q, long gen)
@@ -857,6 +885,10 @@ public partial class MainWindow : Window
                 foreach (char excl in _settings.ExcludedFixedDrives)
                     _indexManager.ReleaseDriveResources(excl, removeEntries: true);
                 _ = _indexManager.IndexAllFixedDrivesAsync();
+            }
+            else if (dlg.WatchSettingChanged)
+            {
+                _indexManager.SetWatchersEnabled(_settings.WatchFixedNtfsDrives);
             }
 
             ScheduleSearch(immediate: true);
