@@ -314,11 +314,16 @@ public partial class MainWindow : Window
 
     private void UpdateModeBadge()
     {
-        ModeBadgeText.Text = _indexManager.IsAdministrator
+        string baseMode = _indexManager.IsAdministrator
             ? "מצב מנהל • NTFS MFT חי"
             : (_settings.WatchFixedNtfsDrives
                 ? "מצב רגיל • מעקב בזמן אמת"
                 : "מצב רגיל • סריקה מהירה");
+
+        if (_settings.PauseAllExcludedFolders && _settings.ExcludedFolderRules.Count > 0)
+            ModeBadgeText.Text = $"{baseMode} • החרגות מושהות";
+        else
+            ModeBadgeText.Text = baseMode;
     }
 
     private void CompactModeToggle_Changed(object sender, RoutedEventArgs e)
@@ -635,7 +640,7 @@ public partial class MainWindow : Window
             PathCaseSensitive = PathCaseToggle.IsChecked == true,
             IncludeSubdirectories = SubdirsToggle.IsChecked == true,
             IgnoreHidden = IgnoreHiddenToggle.IsChecked == true,
-            ExcludedFolders = _settings.ExcludedFolders
+            ExcludedFolders = _settings.GetActiveExcludedFolders()
                 .Select(f => f.Trim().TrimEnd('\\'))
                 .Where(f => f.Length > 0)
                 .ToArray(),

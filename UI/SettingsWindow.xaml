@@ -93,24 +93,126 @@
                     <TextBlock Text="כוננים קבועים לאינדוקס:" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
                     <WrapPanel x:Name="FixedDrivesPanel" Margin="0,0,0,10"/>
 
-                    <TextBlock Text="תיקיות מוחרגות (התעלמות מסריקה ומחיפוש):" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="תיקיות מוחרגות (מוסתרות מתוצאות החיפוש):"
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource TextSecondary}"
+                                   VerticalAlignment="Center"/>
+                        <CheckBox x:Name="PauseAllExclusionsCheck"
+                                  Grid.Column="1"
+                                  Content="השהה הכל זמנית"
+                                  ToolTip="הצג זמנית את כל התיקיות המוחרגות בחיפוש מבלי למחוק את הכללים"
+                                  Checked="PauseAllExclusionsCheck_Changed"
+                                  Unchecked="PauseAllExclusionsCheck_Changed"
+                                  VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="ExclusionsPausedNotice"
+                               Text="כל ההחרגות מושהות זמנית — התיקיות יופיעו בחיפוש עד לביטול ההשהיה."
+                               FontSize="11.5"
+                               Foreground="{DynamicResource AccentPrimary}"
+                               Visibility="Collapsed"
+                               Margin="0,0,0,6"/>
                     <ListBox x:Name="ExcludedFoldersList"
-                             Height="84"
-                             FlowDirection="LeftToRight"
+                             Height="112"
+                             FlowDirection="RightToLeft"
+                             HorizontalContentAlignment="Stretch"
                              Background="{DynamicResource BgInput}"
                              Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderSubtle}"
                              BorderThickness="1"
-                             Margin="0,0,0,8"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="הוסף תיקייה..."
+                             Margin="0,0,0,8">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="2,1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0"
+                                              IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,8,0"
+                                              ToolTip="סמן להחרגה פעילה, או בטל סימון להשהיה זמנית של תיקייה זו"/>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Path}"
+                                               FlowDirection="LeftToRight"
+                                               TextAlignment="Left"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Path}"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                        <Setter Property="Opacity" Value="0.65"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Grid.Column="2"
+                                               Text="מושהה"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextMuted}"
+                                               VerticalAlignment="Center"
+                                               Margin="8,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Button Grid.Column="3"
+                                            Content="×"
+                                            Width="22"
+                                            Height="22"
+                                            Padding="0"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Foreground="{DynamicResource TextMuted}"
+                                            Cursor="Hand"
+                                            ToolTip="הסר החרגה זו"
+                                            Tag="{Binding}"
+                                            Click="RemoveSingleExcludedFolder_Click"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                Content="הוסף תיקייה..."
                                 Style="{StaticResource ModernButtonStyle}"
                                 Margin="0,0,6,0"
                                 Click="AddExcludedFolder_Click"/>
-                        <Button Content="הסר תיקייה נבחרת"
+                        <Button Grid.Column="1"
+                                Content="הסר נבחרת"
                                 Style="{StaticResource ModernButtonStyle}"
                                 Click="RemoveExcludedFolder_Click"/>
-                    </StackPanel>
+                        <TextBlock x:Name="ExcludedSummaryText"
+                                   Grid.Column="2"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                    </Grid>
                 </StackPanel>
             </Border>
 

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,6 +23,38 @@ public partial class SettingsWindow : Window
     private readonly AppSettings _settings;
     private readonly DriveIndexManager _indexManager;
     private readonly Dictionary<char, CheckBox> _driveCheckBoxes = new();
+    private readonly ObservableCollection<ExcludedFolderItemView> _excludedItems = new();
+
+    private sealed class ExcludedFolderItemView : INotifyPropertyChanged
+    {
+        private bool _isEnabled;
+        private readonly Action _onToggle;
+
+        public string Path { get; }
+
+        public bool IsEnabled
+        {
+            get => _isEnabled;
+            set
+            {
+                if (_isEnabled != value)
+                {
+                    _isEnabled = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
+                    _onToggle();
+                }
+            }
+        }
+
+        public ExcludedFolderItemView(string path, bool isEnabled, Action onToggle)
+        {
+            Path = path;
+            _isEnabled = isEnabled;
+            _onToggle = onToggle;
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
 
     private uint _capturedModifiers;
     private uint _capturedVk;
@@ -135,13 +170,31 @@ public partial class SettingsWindow : Window
             !Bazaq.Indexing.SafeEjectHelper.IsUsbOrRemovableDrive(char.ToUpperInvariant(d.Name[0]), d.DriveType)))
         {
             char ltr = char.ToUpperInvariant(di.Name[0]);
+            string volLabel = string.Empty;
+            try { volLabel = di.VolumeLabel?.Trim() ?? string.Empty; } catch { }
+
+            var labelPanel = new StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal
+            };
+            labelPanel.Children.Add(new TextBlock
+            {
+                Text = $"{ltr}:",
+                FontWeight = FontWeights.SemiBold,
+                FlowDirection = System.Windows.FlowDirection.LeftToRight
+            });
+            labelPanel.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrEmpty(volLabel) ? " (דיסק מקומי)" : $" ({volLabel})",
+                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondary"),
+                FlowDirection = SmartNameFlowDirectionConverter.ContainsHebrew(volLabel) || string.IsNullOrEmpty(volLabel)
+                    ? System.Windows.FlowDirection.RightToLeft
+                    : System.Windows.FlowDirection.LeftToRight
+            });
+
             var cb = new CheckBox
             {
-                Content = new TextBlock
-                {
-                    Text = $"{ltr}: ({di.DriveFormat})",
-                    FlowDirection = System.Windows.FlowDirection.LeftToRight
-                },
+                Content = labelPanel,
                 IsChecked = !_settings.ExcludedFixedDrives.Contains(ltr),
                 Margin = new Thickness(0, 0, 16, 4),
                 Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary")
@@ -150,9 +203,25 @@ public partial class SettingsWindow : Window
             FixedDrivesPanel.Children.Add(cb);
         }
 
-        ExcludedFoldersList.Items.Clear();
-        foreach (string folder in _settings.ExcludedFolders)
-            ExcludedFoldersList.Items.Add(folder);
+        _excludedItems.Clear();
+        foreach (var rule in _settings.ExcludedFolderRules)
+        {
+            string norm = (rule.Path ?? string.Empty).Trim().TrimEnd('\\');
+            if (!string.IsNullOrEmpty(norm) && !_excludedItems.Any(x => x.Path.Equals(norm, StringComparison.OrdinalIgnoreCase)))
+                _excludedItems.Add(new ExcludedFolderItemView(norm, rule.IsEnabled, UpdateExclusionsUiState));
+        }
+        if (_excludedItems.Count == 0)
+        {
+            foreach (string folder in _settings.ExcludedFolders)
+            {
+                string norm = (folder ?? string.Empty).Trim().TrimEnd('\\');
+                if (!string.IsNullOrEmpty(norm) && !_excludedItems.Any(x => x.Path.Equals(norm, StringComparison.OrdinalIgnoreCase)))
+                    _excludedItems.Add(new ExcludedFolderItemView(norm, true, UpdateExclusionsUiState));
+            }
+        }
+        ExcludedFoldersList.ItemsSource = _excludedItems;
+        PauseAllExclusionsCheck.IsChecked = _settings.PauseAllExcludedFolders;
+        UpdateExclusionsUiState();
     }
 
     private void StartWithWindowsCheck_Changed(object sender, RoutedEventArgs e)
@@ -247,15 +316,61 @@ public partial class SettingsWindow : Window
         if (fbd.ShowDialog() == WinForms.DialogResult.OK && !string.IsNullOrWhiteSpace(fbd.SelectedPath))
         {
             string normalized = fbd.SelectedPath.Trim().TrimEnd('\\');
-            if (!ExcludedFoldersList.Items.Cast<string>().Any(x => x.Equals(normalized, StringComparison.OrdinalIgnoreCase)))
-                ExcludedFoldersList.Items.Add(normalized);
+            if (!_excludedItems.Any(x => x.Path.Equals(normalized, StringComparison.OrdinalIgnoreCase)))
+            {
+                _excludedItems.Add(new ExcludedFolderItemView(normalized, true, UpdateExclusionsUiState));
+                UpdateExclusionsUiState();
+            }
         }
     }
 
     private void RemoveExcludedFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (ExcludedFoldersList.SelectedItem is string selected)
-            ExcludedFoldersList.Items.Remove(selected);
+        if (ExcludedFoldersList.SelectedItem is ExcludedFolderItemView selected)
+        {
+            _excludedItems.Remove(selected);
+            UpdateExclusionsUiState();
+        }
+    }
+
+    private void RemoveSingleExcludedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is ExcludedFolderItemView item)
+        {
+            _excludedItems.Remove(item);
+            UpdateExclusionsUiState();
+        }
+    }
+
+    private void PauseAllExclusionsCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateExclusionsUiState();
+    }
+
+    private void UpdateExclusionsUiState()
+    {
+        if (ExcludedSummaryText is null || ExclusionsPausedNotice is null) return;
+        bool pauseAll = PauseAllExclusionsCheck.IsChecked == true;
+        ExclusionsPausedNotice.Visibility = pauseAll ? Visibility.Visible : Visibility.Collapsed;
+        ExcludedFoldersList.Opacity = pauseAll ? 0.58 : 1.0;
+
+        int total = _excludedItems.Count;
+        if (total == 0)
+        {
+            ExcludedSummaryText.Text = "אין תיקיות מוחרגות";
+            return;
+        }
+        if (pauseAll)
+        {
+            ExcludedSummaryText.Text = $"{total} מושהות זמנית";
+            return;
+        }
+
+        int active = _excludedItems.Count(x => x.IsEnabled);
+        int paused = total - active;
+        ExcludedSummaryText.Text = paused > 0
+            ? $"{active} פעילות • {paused} מושהות"
+            : $"{active} פעילות";
     }
 
     private void UpdateClearCacheButtonLabel()
@@ -330,7 +445,6 @@ public partial class SettingsWindow : Window
         bool prevCalcSizes = _settings.CalculateFolderSizes;
         bool prevWatch = _settings.WatchFixedNtfsDrives;
         var prevExcludedDrives = new HashSet<char>(_settings.ExcludedFixedDrives);
-        var prevExcludedFolders = new HashSet<string>(_settings.ExcludedFolders, StringComparer.OrdinalIgnoreCase);
         var prevTheme = _settings.Theme;
 
         _settings.SearchAsYouType = SearchAsYouTypeCheck.IsChecked == true;
@@ -383,16 +497,21 @@ public partial class SettingsWindow : Window
                 _settings.ExcludedFixedDrives.Add(kvp.Key);
         }
 
-        _settings.ExcludedFolders.Clear();
-        foreach (string folder in ExcludedFoldersList.Items)
-            _settings.ExcludedFolders.Add(folder);
+        _settings.PauseAllExcludedFolders = PauseAllExclusionsCheck.IsChecked == true;
+        _settings.ExcludedFolderRules.Clear();
+        foreach (var item in _excludedItems)
+        {
+            _settings.ExcludedFolderRules.Add(new ExcludedFolderRule
+            {
+                Path = item.Path,
+                IsEnabled = item.IsEnabled
+            });
+        }
 
         var newExcludedDrives = new HashSet<char>(_settings.ExcludedFixedDrives);
-        var newExcludedFolders = new HashSet<string>(_settings.ExcludedFolders, StringComparer.OrdinalIgnoreCase);
 
         WatchSettingChanged = prevWatch != _settings.WatchFixedNtfsDrives;
         DrivesSelectionChanged = !prevExcludedDrives.SetEquals(newExcludedDrives) ||
-                                 !prevExcludedFolders.SetEquals(newExcludedFolders) ||
                                  (!prevCalcSizes && _settings.CalculateFolderSizes);
 
         bool startupChanged =
