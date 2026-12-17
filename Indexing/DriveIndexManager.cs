@@ -507,6 +507,47 @@ public sealed class DriveIndexManager : IDisposable
             ReleaseDriveResources(ltr, removeEntries: false);
     }
 
+    public void SetWatchersEnabled(bool enabled)
+    {
+        if (!enabled)
+        {
+            foreach (char ltr in _watchers.Keys.ToList())
+            {
+                if (_watchers.TryRemove(ltr, out var w)) w.Dispose();
+                if (Drives.FirstOrDefault(x => x.Letter == ltr) is { } dInfo) dInfo.IsWatching = false;
+            }
+            foreach (char ltr in _dirWatchers.Keys.ToList())
+            {
+                if (_dirWatchers.TryRemove(ltr, out var dw)) dw.Dispose();
+                if (Drives.FirstOrDefault(x => x.Letter == ltr) is { } dInfo) dInfo.IsWatching = false;
+            }
+            return;
+        }
+
+        // Re-enable live watchers cleanly on already-indexed fixed drives
+        foreach (var d in Drives.Where(x => !x.IsRemovable && x.IsIndexed && !x.IsWatching && !_settings.ExcludedFixedDrives.Contains(x.Letter)).ToList())
+        {
+            if (IsAdministrator && string.Equals(d.FileSystem, "NTFS", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = IndexDriveAsync(d.Letter);
+            }
+            else if (_snapshots.TryGetValue(d.Letter, out var entries))
+            {
+                string[] excl = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, d.Letter);
+                var dw = new DirectoryChangeWatcher(d.Letter, entries, excl, OnWatcherSnapshotChanged, ltr => _ = IndexDriveAsync(ltr));
+                if (_dirWatchers.TryAdd(d.Letter, dw))
+                {
+                    dw.Start();
+                    d.IsWatching = true;
+                }
+                else
+                {
+                    dw.Dispose();
+                }
+            }
+        }
+    }
+
     private void OnWatcherSnapshotChanged(char ltr, FileEntry[] updatedSnapshot)
     {
         _snapshots[ltr] = updatedSnapshot;

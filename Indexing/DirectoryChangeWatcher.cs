@@ -67,9 +67,7 @@ internal sealed class DirectoryChangeWatcher : IDisposable
                 InternalBufferSize = 64 * 1024,
                 NotifyFilter = NotifyFilters.FileName |
                                NotifyFilters.DirectoryName |
-                               NotifyFilters.LastWrite |
-                               NotifyFilters.Size |
-                               NotifyFilters.Attributes
+                               NotifyFilters.Size
             };
 
             fsw.Created += (_, e) => Enqueue(ChangeKind.Created, e.FullPath, null);
@@ -110,18 +108,18 @@ internal sealed class DirectoryChangeWatcher : IDisposable
                 if (token.IsCancellationRequested) break;
                 if (_queue.IsEmpty) continue;
 
-                // Short debounce so multi-file operations batch cleanly
-                await Task.Delay(180, token).ConfigureAwait(false);
+                // Debounce so multi-file operations batch cleanly
+                await Task.Delay(320, token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) break;
 
-                bool anyChange = false;
+                bool structuralChange = false;
                 while (_queue.TryDequeue(out var change))
                 {
-                    if (ApplyChange(change))
-                        anyChange = true;
+                    if (ApplyChange(change) && change.Kind != ChangeKind.Changed)
+                        structuralChange = true;
                 }
 
-                if (anyChange)
+                if (structuralChange)
                 {
                     FileEntry[] snapshot;
                     lock (_pathMap)

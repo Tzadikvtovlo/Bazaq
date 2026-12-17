@@ -68,11 +68,11 @@ internal sealed class UsnJournalWatcher : IDisposable
         {
             while (!_cts.Token.IsCancellationRequested)
             {
-                await Task.Delay(300, _cts.Token).ConfigureAwait(false);
+                await Task.Delay(380, _cts.Token).ConfigureAwait(false);
                 if (_cts.Token.IsCancellationRequested) break;
 
-                bool dirty = ReadPendingRecords(handle, buffer, bufferSize);
-                if (dirty)
+                bool structuralChange = ReadPendingRecords(handle, buffer, bufferSize);
+                if (structuralChange)
                 {
                     FileEntry[] snapshot;
                     lock (_frnMap)
@@ -236,7 +236,6 @@ internal sealed class UsnJournalWatcher : IDisposable
                                             {
                                                 existing.Size = len;
                                                 existing.LastModifiedUtcTicks = ticks;
-                                                anyChange = true;
                                             }
                                         }
                                     }
