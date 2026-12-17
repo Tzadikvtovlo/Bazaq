@@ -21,12 +21,83 @@
         <ui:SmartNameFlowDirectionConverter x:Key="SmartNameFlow"/>
         <ui:SmartNameTextAlignmentConverter x:Key="SmartNameAlign"/>
 
+        <!-- Unified Edge-to-Edge ScrollViewer for GridView (fixes RTL header corner/edge color mismatch) -->
+        <Style x:Key="{x:Static GridView.GridViewScrollViewerStyleKey}" TargetType="{x:Type ScrollViewer}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ScrollViewer}">
+                        <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="{TemplateBinding Padding}">
+                                <Border DockPanel.Dock="Top"
+                                        Background="{DynamicResource BgSurfaceAlt}"
+                                        BorderBrush="{DynamicResource BorderSubtle}"
+                                        BorderThickness="0,0,0,1"
+                                        CornerRadius="8,8,0,0"
+                                        ClipToBounds="True">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Hidden"
+                                                  VerticalScrollBarVisibility="Hidden"
+                                                  Focusable="False">
+                                        <GridViewHeaderRowPresenter Margin="0"
+                                                                      Columns="{Binding Path=TemplatedParent.View.Columns, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ColumnHeaderContainerStyle="{Binding Path=TemplatedParent.View.ColumnHeaderContainerStyle, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ColumnHeaderTemplate="{Binding Path=TemplatedParent.View.ColumnHeaderTemplate, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ColumnHeaderTemplateSelector="{Binding Path=TemplatedParent.View.ColumnHeaderTemplateSelector, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ColumnHeaderStringFormat="{Binding Path=TemplatedParent.View.ColumnHeaderStringFormat, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      AllowsColumnReorder="{Binding Path=TemplatedParent.View.AllowsColumnReorder, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ColumnHeaderContextMenu="{Binding Path=TemplatedParent.View.ColumnHeaderContextMenu, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ColumnHeaderToolTip="{Binding Path=TemplatedParent.View.ColumnHeaderToolTip, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                                    </ScrollViewer>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                                            Grid.Column="0"
+                                                            KeyboardNavigation.DirectionalNavigation="Local"
+                                                            Content="{TemplateBinding Content}"
+                                                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                            CanContentScroll="{TemplateBinding CanContentScroll}"
+                                                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                                    <ScrollBar x:Name="PART_VerticalScrollBar"
+                                               Orientation="Vertical"
+                                               Grid.Column="1"
+                                               Minimum="0"
+                                               Maximum="{TemplateBinding ScrollableHeight}"
+                                               ViewportSize="{TemplateBinding ViewportHeight}"
+                                               Value="{Binding Path=VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                               Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                               Cursor="Arrow"/>
+                                </Grid>
+                            </DockPanel>
+                            <ScrollBar x:Name="PART_HorizontalScrollBar"
+                                       Orientation="Horizontal"
+                                       Grid.Row="1"
+                                       Minimum="0"
+                                       Maximum="{TemplateBinding ScrollableWidth}"
+                                       ViewportSize="{TemplateBinding ViewportWidth}"
+                                       Value="{Binding Path=HorizontalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                       Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"
+                                       Cursor="Arrow"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- GridView Column Header (Left in RTL = visual right) -->
         <Style TargetType="GridViewColumnHeader">
-            <Setter Property="Background" Value="{DynamicResource BgSurfaceAlt}"/>
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -35,16 +106,15 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="GridViewColumnHeader">
-                        <Grid>
+                        <Grid Background="Transparent">
                             <Border x:Name="Bd"
                                     Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="Center"/>
                             </Border>
-                            <Border Width="1"
+                            <Border x:Name="ColDivider"
+                                    Width="1"
                                     HorizontalAlignment="Right"
                                     Margin="0,7"
                                     Background="{DynamicResource BorderSubtle}"/>
@@ -58,6 +128,12 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="Role" Value="Padding">
+                                <Setter Property="IsHitTestVisible" Value="False"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                                <Setter TargetName="ColDivider" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -112,7 +188,7 @@
         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
             <!-- Brand -->
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                <Image Source="pack://application:,,,/Assets/Bazaq.ico" Width="24" Height="24" Margin="0,0,8,0"/>
+                <Image Source="{StaticResource BazaqVectorLogo}" Width="24" Height="24" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock Text="בזק" FontSize="18.5" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
             </StackPanel>
 
@@ -235,19 +311,27 @@
                                            VerticalAlignment="Center"/>
                             </Border>
 
-                            <!-- Optional Volume Name (clamped uniformly) -->
+                            <!-- Optional Volume Name (clamped uniformly, natural BiDi) -->
                             <TextBlock FontSize="12"
                                        FontWeight="SemiBold"
                                        Text="{Binding ShortLabel}"
+                                       FlowDirection="{Binding ShortLabel, Converter={StaticResource SmartNameFlow}}"
                                        Visibility="{Binding ShortLabel, Converter={StaticResource StrVis}}"
                                        Foreground="{DynamicResource TextPrimary}"
                                        MaxWidth="96"
                                        TextTrimming="CharacterEllipsis"
                                        Margin="0,0,5,0"
                                        VerticalAlignment="Center"/>
+                            <TextBlock FontSize="10.5"
+                                       Text="•"
+                                       Visibility="{Binding ShortLabel, Converter={StaticResource StrVis}}"
+                                       Foreground="{DynamicResource TextMuted}"
+                                       Margin="0,0,5,0"
+                                       VerticalAlignment="Center"/>
 
                             <!-- Compact Entry Count -->
                             <TextBlock FontSize="11.5"
+                                       FlowDirection="{Binding CompactCountText, Converter={StaticResource SmartNameFlow}}"
                                        Foreground="{DynamicResource TextSecondary}"
                                        Text="{Binding CompactCountText}"
                                        VerticalAlignment="Center"/>
@@ -398,6 +482,15 @@
                     </Border>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button x:Name="WildcardHelpButton"
+                                Content="?"
+                                Style="{StaticResource ModernButtonStyle}"
+                                Width="28"
+                                Padding="0,4"
+                                Margin="0,0,5,0"
+                                FontWeight="Bold"
+                                ToolTip="מדריך קצר לתווים כלליים (*, ?) וחיפוש מתקדם (F1)"
+                                Click="WildcardHelpButton_Click"/>
                         <ToggleButton x:Name="NameRegexToggle"
                                       Content=".*"
                                       FlowDirection="LeftToRight"

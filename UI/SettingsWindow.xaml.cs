@@ -175,28 +175,47 @@ public partial class SettingsWindow : Window
 
             var labelPanel = new StackPanel
             {
-                Orientation = System.Windows.Controls.Orientation.Horizontal
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
             };
+
+            var letterBadge = new Border
+            {
+                Background = (System.Windows.Media.Brush)FindResource("BgSurfaceAlt"),
+                BorderBrush = (System.Windows.Media.Brush)FindResource("BorderSubtle"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5, 1, 5, 1),
+                Margin = new Thickness(0, 0, 7, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = $"{ltr}:",
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Bold,
+                    FlowDirection = System.Windows.FlowDirection.LeftToRight,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            labelPanel.Children.Add(letterBadge);
+
+            bool hasVol = !string.IsNullOrEmpty(volLabel);
             labelPanel.Children.Add(new TextBlock
             {
-                Text = $"{ltr}:",
-                FontWeight = FontWeights.SemiBold,
-                FlowDirection = System.Windows.FlowDirection.LeftToRight
-            });
-            labelPanel.Children.Add(new TextBlock
-            {
-                Text = string.IsNullOrEmpty(volLabel) ? " (דיסק מקומי)" : $" ({volLabel})",
-                Foreground = (System.Windows.Media.Brush)FindResource("TextSecondary"),
-                FlowDirection = SmartNameFlowDirectionConverter.ContainsHebrew(volLabel) || string.IsNullOrEmpty(volLabel)
+                Text = hasVol ? volLabel : "דיסק מקומי",
+                Foreground = (System.Windows.Media.Brush)FindResource(hasVol ? "TextPrimary" : "TextSecondary"),
+                FontWeight = hasVol ? FontWeights.Medium : FontWeights.Normal,
+                FlowDirection = !hasVol || SmartNameFlowDirectionConverter.ContainsHebrew(volLabel)
                     ? System.Windows.FlowDirection.RightToLeft
-                    : System.Windows.FlowDirection.LeftToRight
+                    : System.Windows.FlowDirection.LeftToRight,
+                VerticalAlignment = VerticalAlignment.Center
             });
 
             var cb = new CheckBox
             {
                 Content = labelPanel,
                 IsChecked = !_settings.ExcludedFixedDrives.Contains(ltr),
-                Margin = new Thickness(0, 0, 16, 4),
+                Margin = new Thickness(0, 0, 18, 6),
                 Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary")
             };
             _driveCheckBoxes[ltr] = cb;

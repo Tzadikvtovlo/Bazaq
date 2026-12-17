@@ -1,0 +1,196 @@
+<Window x:Class="Bazaq.UI.WildcardHelpDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="מדריך תווים כלליים וחיפוש מתקדם"
+        Width="540"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource BgWindow}"
+        Foreground="{DynamicResource TextPrimary}"
+        FontFamily="Segoe UI Variable, Segoe UI, Tahoma"
+        Icon="pack://application:,,,/Assets/Bazaq.ico">
+    <StackPanel Margin="18">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+            <Image Source="{StaticResource BazaqVectorLogo}" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <StackPanel>
+                <TextBlock Text="שימוש בתווים כלליים ובחיפוש מתקדם" FontSize="15.5" FontWeight="Bold"/>
+                <TextBlock Text="ניתן להשתמש בתווים הבאים בשדה שם הקובץ ובשדה תיקייה / נתיב" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+            </StackPanel>
+        </StackPanel>
+
+        <Border Background="{DynamicResource BgSurface}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14,12"
+                Margin="0,0,0,12">
+            <StackPanel>
+                <!-- * Wildcard -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource AccentSubtle}"
+                            BorderBrush="{DynamicResource AccentBorder}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Height="28"
+                            Width="52"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top">
+                        <TextBlock Text="*"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentPrimary}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="כוכבית — כל רצף תווים (אפס תווים או יותר)" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0">
+                            <Run Text="דוגמאות: "/>
+                            <Run Text="*.pdf" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" (סיומת PDF), "/>
+                            <Run Text="דוח*" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" (מתחיל ב&quot;דוח&quot;), "/>
+                            <Run Text="*2026*.xlsx" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+
+                <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,0,0,10"/>
+
+                <!-- ? Wildcard -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource AccentSubtle}"
+                            BorderBrush="{DynamicResource AccentBorder}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Height="28"
+                            Width="52"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top">
+                        <TextBlock Text="?"
+                                   FontSize="14.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentPrimary}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="סימן שאלה — תו בודד אחד בכל ערך" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0">
+                            <Run Text="דוגמה: "/>
+                            <Run Text="img_??.jpg" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" יתאים ל־"/>
+                            <Run Text="img_01.jpg" FlowDirection="LeftToRight"/>
+                            <Run Text=" או "/>
+                            <Run Text="img_ab.jpg" FlowDirection="LeftToRight"/>
+                            <Run Text=" (אך לא ל־"/>
+                            <Run Text="img_1.jpg" FlowDirection="LeftToRight"/>
+                            <Run Text=")."/>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+
+                <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,0,0,10"/>
+
+                <!-- Space AND -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource BgSurfaceAlt}"
+                            BorderBrush="{DynamicResource BorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Height="28"
+                            Width="52"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top">
+                        <TextBlock Text="רווח"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="הפרדה ברווח — חיפוש כל המילים יחד (וגם / AND)" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0">
+                            <Run Text="דוגמה: "/>
+                            <Run Text="חשבונית 2026 *.pdf" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" ימצא קובצי PDF ששמם מכיל גם &quot;חשבונית&quot; וגם &quot;2026&quot; בכל סדר."/>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+
+                <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,0,0,10"/>
+
+                <!-- .* Regex & Aa Case -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <Border Background="{DynamicResource BgSurfaceAlt}"
+                                BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Height="28"
+                                Width="25"
+                                Margin="0,0,2,0">
+                            <TextBlock Text=".*" FlowDirection="LeftToRight" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Background="{DynamicResource BgSurfaceAlt}"
+                                BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Height="28"
+                                Width="25">
+                            <TextBlock Text="Aa" FlowDirection="LeftToRight" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="כפתורי מצב: ביטוי רגולרי (.*) והתאמת רישיות (Aa)" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0">
+                            <Run Text="הפעלת "/>
+                            <Run Text=".*" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" מאפשרת חיפוש לפי Regex (כגון "/>
+                            <Run Text="\d{4}" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" או "/>
+                            <Run Text="(jpg|png)$" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text="). כפתור "/>
+                            <Run Text="Aa" FlowDirection="LeftToRight" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Run Text=" מבחין בין אותיות גדולות לקטנות באנגלית."/>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Grid>
+            <TextBlock Text="טיפ: ניתן לפתוח חלון זה בכל עת באמצעות F1"
+                       FontSize="11.5"
+                       Foreground="{DynamicResource TextMuted}"
+                       VerticalAlignment="Center"/>
+            <Button Content="סגור"
+                    Style="{StaticResource AccentButtonStyle}"
+                    IsDefault="True"
+                    IsCancel="True"
+                    Width="92"
+                    HorizontalAlignment="Right"/>
+        </Grid>
+    </StackPanel>
+</Window>
+

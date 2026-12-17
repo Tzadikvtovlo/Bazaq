@@ -446,11 +446,27 @@ public partial class MainWindow : Window
             PathQueryBox.SelectAll();
             e.Handled = true;
         }
+        else if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            OpenWildcardHelpDialog();
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
         {
             ClearAllFilters();
             e.Handled = true;
         }
+    }
+
+    private void WildcardHelpButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenWildcardHelpDialog();
+    }
+
+    private void OpenWildcardHelpDialog()
+    {
+        var dlg = new WildcardHelpDialog { Owner = this };
+        dlg.ShowDialog();
     }
 
     private void SearchNowButton_Click(object sender, RoutedEventArgs e) => ScheduleSearch(immediate: true);
