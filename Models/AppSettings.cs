@@ -38,6 +38,7 @@ public sealed class AppSettings
     public List<char> ExcludedFixedDrives { get; set; } = new();
     public List<string> ExcludedFolders { get; set; } = new();
 
+    public bool CompactFilters { get; set; } = false;
     public double WindowWidth { get; set; } = 1120;
     public double WindowHeight { get; set; } = 720;
 

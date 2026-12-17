@@ -1,4 +1,3 @@
-
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -31,6 +30,8 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
                 _volumeLabel = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(DisplayTitle));
+                OnPropertyChanged(nameof(ShortLabel));
+                OnPropertyChanged(nameof(FullToolTipText));
             }
         }
     }
@@ -44,6 +45,7 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
             {
                 _fileSystem = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(FullToolTipText));
             }
         }
     }
@@ -59,6 +61,8 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsRemovable));
                 OnPropertyChanged(nameof(SummaryText));
+                OnPropertyChanged(nameof(CompactCountText));
+                OnPropertyChanged(nameof(FullToolTipText));
             }
         }
     }
@@ -74,11 +78,17 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsRemovable));
                 OnPropertyChanged(nameof(SummaryText));
+                OnPropertyChanged(nameof(CompactCountText));
+                OnPropertyChanged(nameof(FullToolTipText));
             }
         }
     }
 
     public bool IsRemovable => DriveType == DriveType.Removable || IsUsbBus;
+
+    public string DriveBadge => $"{Letter}:";
+
+    public string ShortLabel => VolumeLabel?.Trim() ?? string.Empty;
 
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(VolumeLabel)
@@ -88,31 +98,78 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
     public bool IsIndexed
     {
         get => _isIndexed;
-        set { if (_isIndexed != value) { _isIndexed = value; OnPropertyChanged(); OnPropertyChanged(nameof(SummaryText)); } }
+        set
+        {
+            if (_isIndexed != value)
+            {
+                _isIndexed = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SummaryText));
+                OnPropertyChanged(nameof(CompactCountText));
+                OnPropertyChanged(nameof(FullToolTipText));
+            }
+        }
     }
 
     public bool IsScanning
     {
         get => _isScanning;
-        set { if (_isScanning != value) { _isScanning = value; OnPropertyChanged(); OnPropertyChanged(nameof(SummaryText)); } }
+        set
+        {
+            if (_isScanning != value)
+            {
+                _isScanning = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SummaryText));
+                OnPropertyChanged(nameof(CompactCountText));
+                OnPropertyChanged(nameof(FullToolTipText));
+            }
+        }
     }
 
     public bool IsWatching
     {
         get => _isWatching;
-        set { if (_isWatching != value) { _isWatching = value; OnPropertyChanged(); OnPropertyChanged(nameof(SummaryText)); } }
+        set
+        {
+            if (_isWatching != value)
+            {
+                _isWatching = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(FullToolTipText));
+            }
+        }
     }
 
     public int EntryCount
     {
         get => _entryCount;
-        set { if (_entryCount != value) { _entryCount = value; OnPropertyChanged(); OnPropertyChanged(nameof(SummaryText)); } }
+        set
+        {
+            if (_entryCount != value)
+            {
+                _entryCount = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SummaryText));
+                OnPropertyChanged(nameof(CompactCountText));
+                OnPropertyChanged(nameof(FullToolTipText));
+            }
+        }
     }
 
     public string StatusNote
     {
         get => _statusNote;
-        set { if (_statusNote != value) { _statusNote = value; OnPropertyChanged(); OnPropertyChanged(nameof(SummaryText)); } }
+        set
+        {
+            if (!string.Equals(_statusNote, value, StringComparison.Ordinal))
+            {
+                _statusNote = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SummaryText));
+                OnPropertyChanged(nameof(CompactCountText));
+            }
+        }
     }
 
     public bool IsSelectedFilter
@@ -129,6 +186,27 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
                 return IsIndexed ? $"{EntryCount:N0} (מעדכן...)" : "סורק...";
             if (!IsIndexed) return IsRemovable ? "לא נסרק" : "ממתין";
             return $"{EntryCount:N0} פריטים";
+        }
+    }
+
+    public string CompactCountText
+    {
+        get
+        {
+            if (IsScanning)
+                return IsIndexed ? $"{EntryCount:N0}..." : "סורק...";
+            if (!IsIndexed) return IsRemovable ? "לא נסרק" : "ממתין";
+            return $"{EntryCount:N0}";
+        }
+    }
+
+    public string FullToolTipText
+    {
+        get
+        {
+            string fsPart = string.IsNullOrWhiteSpace(FileSystem) ? string.Empty : $" [{FileSystem}]";
+            string watchPart = IsWatching ? " • מעקב חי פעיל" : string.Empty;
+            return $"{DisplayTitle}{fsPart} — {SummaryText}{watchPart}\nלחץ לסינון תוצאות לפי כונן זה";
         }
     }
 
