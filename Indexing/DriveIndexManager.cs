@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -19,6 +18,7 @@ public sealed class DriveIndexManager : IDisposable
     private readonly ConcurrentDictionary<char, FileEntry[]> _snapshots = new();
     private readonly ConcurrentDictionary<char, CancellationTokenSource> _activeScans = new();
     private readonly ConcurrentDictionary<char, UsnJournalWatcher> _watchers = new();
+    private readonly ConcurrentDictionary<char, DirectoryChangeWatcher> _dirWatchers = new();
     private readonly object _drivesLock = new();
     private readonly HashSet<char> _knownLetters = new();
     private readonly HashSet<char> _notifiedArrivalDrives = new();
@@ -224,13 +224,8 @@ public sealed class DriveIndexManager : IDisposable
                             mft.UsnJournalId,
                             mft.NextUsn,
                             mft.FrnMap,
-                            (ltr, updatedSnapshot) =>
-                            {
-                                _snapshots[ltr] = updatedSnapshot;
-                                if (Drives.FirstOrDefault(x => x.Letter == ltr) is { } dInfo)
-                                    dInfo.EntryCount = updatedSnapshot.Length;
-                                IndexUpdated?.Invoke();
-                            });
+                            excludedForDrive,
+                            OnWatcherSnapshotChanged);
                         _watchers[driveLetter] = watcher;
                         watcher.Start();
                         info.IsWatching = true;
@@ -281,6 +276,19 @@ public sealed class DriveIndexManager : IDisposable
             info.IsIndexed = true;
             info.IsScanning = false;
             sw.Stop();
+
+            if (!info.IsRemovable && _settings.WatchFixedNtfsDrives)
+            {
+                var dirWatcher = new DirectoryChangeWatcher(
+                    driveLetter,
+                    entries,
+                    excludedForDrive,
+                    OnWatcherSnapshotChanged,
+                    ltr => _ = IndexDriveAsync(ltr));
+                _dirWatchers[driveLetter] = dirWatcher;
+                dirWatcher.Start();
+                info.IsWatching = true;
+            }
 
             IndexUpdated?.Invoke();
             StatusMessage?.Invoke($"כונן {driveLetter}: נסרק ({entries.Length:N0} פריטים תוך {sw.ElapsedMilliseconds:N0} מ\"ש) — מוכן לחיפוש ולניתוק בטוח");
@@ -445,6 +453,8 @@ public sealed class DriveIndexManager : IDisposable
 
         if (_watchers.TryRemove(driveLetter, out var watcher))
             watcher.Dispose();
+        if (_dirWatchers.TryRemove(driveLetter, out var dirWatcher))
+            dirWatcher.Dispose();
 
         if (removeEntries)
         {
@@ -493,6 +503,16 @@ public sealed class DriveIndexManager : IDisposable
             ReleaseDriveResources(ltr, removeEntries: false);
         foreach (char ltr in _watchers.Keys.ToList())
             ReleaseDriveResources(ltr, removeEntries: false);
+        foreach (char ltr in _dirWatchers.Keys.ToList())
+            ReleaseDriveResources(ltr, removeEntries: false);
+    }
+
+    private void OnWatcherSnapshotChanged(char ltr, FileEntry[] updatedSnapshot)
+    {
+        _snapshots[ltr] = updatedSnapshot;
+        if (Drives.FirstOrDefault(x => x.Letter == ltr) is { } dInfo)
+            dInfo.EntryCount = updatedSnapshot.Length;
+        IndexUpdated?.Invoke();
     }
 }
 

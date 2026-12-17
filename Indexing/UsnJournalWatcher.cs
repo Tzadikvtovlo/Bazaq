@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Bazaq.Models;
@@ -16,6 +15,7 @@ internal sealed class UsnJournalWatcher : IDisposable
     private readonly ulong _journalId;
     private long _nextUsn;
     private readonly Dictionary<ulong, FileEntry> _frnMap;
+    private readonly string[] _excludedForDrive;
     private readonly Action<char, FileEntry[]> _onSnapshotChanged;
     private readonly CancellationTokenSource _cts = new();
     private Task? _watchTask;
@@ -26,12 +26,14 @@ internal sealed class UsnJournalWatcher : IDisposable
         ulong journalId,
         long nextUsn,
         Dictionary<ulong, FileEntry> frnMap,
+        string[] excludedForDrive,
         Action<char, FileEntry[]> onSnapshotChanged)
     {
-        _driveLetter = driveLetter;
+        _driveLetter = char.ToUpperInvariant(driveLetter);
         _journalId = journalId;
         _nextUsn = nextUsn;
         _frnMap = frnMap;
+        _excludedForDrive = excludedForDrive ?? Array.Empty<string>();
         _onSnapshotChanged = onSnapshotChanged;
     }
 
@@ -43,7 +45,7 @@ internal sealed class UsnJournalWatcher : IDisposable
 
     private async Task WatchLoopAsync()
     {
-        string volumePath = $"\\\\.\\{_driveLetter}:";
+        string volumePath = $@"\\.\{_driveLetter}:";
         SafeFileHandle? handle = Win32Native.CreateFileW(
             volumePath,
             Win32Native.GENERIC_READ,
@@ -66,7 +68,7 @@ internal sealed class UsnJournalWatcher : IDisposable
         {
             while (!_cts.Token.IsCancellationRequested)
             {
-                await Task.Delay(900, _cts.Token).ConfigureAwait(false);
+                await Task.Delay(300, _cts.Token).ConfigureAwait(false);
                 if (_cts.Token.IsCancellationRequested) break;
 
                 bool dirty = ReadPendingRecords(handle, buffer, bufferSize);
@@ -166,24 +168,38 @@ internal sealed class UsnJournalWatcher : IDisposable
 
                             if ((reason & Win32Native.USN_REASON_FILE_DELETE) != 0)
                             {
-                                if (_frnMap.Remove(frn))
+                                if (RemoveEntryAndDescendants(frn))
                                     anyChange = true;
                             }
                             else if ((reason & (Win32Native.USN_REASON_FILE_CREATE | Win32Native.USN_REASON_RENAME_NEW_NAME)) != 0)
                             {
-                                string? parentDir = ResolveParentPath(parentFrn, rootPath);
-                                if (parentDir is not null)
+                                bool isRootDollar = (parentFrn & 0x0000FFFFFFFFFFFFUL) == 5UL && name.StartsWith('$');
+                                string? parentDir = isRootDollar ? null : ResolveParentPath(parentFrn, rootPath);
+                                string? candidateFullPath = parentDir is null
+                                    ? null
+                                    : (parentDir.EndsWith('\\')
+                                        ? string.Concat(parentDir, name)
+                                        : string.Concat(parentDir, "\\", name));
+
+                                if (parentDir is null || candidateFullPath is null || NtfsMftScanner.IsPathExcluded(candidateFullPath, _excludedForDrive))
                                 {
+                                    // Item moved into $Recycle.Bin or an excluded folder -> remove from index!
+                                    if (RemoveEntryAndDescendants(frn))
+                                        anyChange = true;
+                                }
+                                else
+                                {
+                                    string? oldDirFullPath = null;
+                                    if (_frnMap.TryGetValue(frn, out FileEntry? existing) && existing.IsDirectory)
+                                        oldDirFullPath = existing.FullPath;
+
                                     long size = isDir ? -1 : 0;
                                     long ticks = DateTime.UtcNow.Ticks;
                                     if (!isDir)
                                     {
                                         try
                                         {
-                                            string full = parentDir.EndsWith('\\')
-                                                ? string.Concat(parentDir, name)
-                                                : string.Concat(parentDir, "\\", name);
-                                            var fi = new FileInfo(full);
+                                            var fi = new FileInfo(candidateFullPath);
                                             if (fi.Exists)
                                             {
                                                 size = fi.Length;
@@ -193,12 +209,19 @@ internal sealed class UsnJournalWatcher : IDisposable
                                         catch { }
                                     }
 
-                                    _frnMap[frn] = new FileEntry(name, parentDir, size, ticks, frn, isDir, _driveLetter, isHidden || (parentDir != null && _frnMap.TryGetValue(parentFrn, out var pe) && pe.IsHidden));
+                                    bool hidden = isHidden || (_frnMap.TryGetValue(parentFrn, out var pe) && pe.IsHidden);
+                                    _frnMap[frn] = new FileEntry(name, parentDir, size, ticks, frn, isDir, _driveLetter, hidden);
+
+                                    if (oldDirFullPath is not null &&
+                                        !oldDirFullPath.Equals(candidateFullPath, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        UpdateDescendantsDirectoryPath(oldDirFullPath, candidateFullPath);
+                                    }
+
                                     anyChange = true;
                                 }
                             }
-                            else if ((reason & Win32Native.USN_REASON_CLOSE) != 0 &&
-                                     (reason & (Win32Native.USN_REASON_DATA_EXTEND | Win32Native.USN_REASON_DATA_OVERWRITE | Win32Native.USN_REASON_DATA_TRUNCATION)) != 0)
+                            else if ((reason & (Win32Native.USN_REASON_CLOSE | Win32Native.USN_REASON_DATA_EXTEND | Win32Native.USN_REASON_DATA_OVERWRITE | Win32Native.USN_REASON_DATA_TRUNCATION)) != 0)
                             {
                                 if (_frnMap.TryGetValue(frn, out FileEntry? existing) && !existing.IsDirectory)
                                 {
@@ -207,9 +230,14 @@ internal sealed class UsnJournalWatcher : IDisposable
                                         var fi = new FileInfo(existing.FullPath);
                                         if (fi.Exists)
                                         {
-                                            existing.Size = fi.Length;
-                                            existing.LastModifiedUtcTicks = fi.LastWriteTimeUtc.Ticks;
-                                            anyChange = true;
+                                            long len = fi.Length;
+                                            long ticks = fi.LastWriteTimeUtc.Ticks;
+                                            if (existing.Size != len || existing.LastModifiedUtcTicks != ticks)
+                                            {
+                                                existing.Size = len;
+                                                existing.LastModifiedUtcTicks = ticks;
+                                                anyChange = true;
+                                            }
                                         }
                                     }
                                     catch { }
@@ -230,12 +258,63 @@ internal sealed class UsnJournalWatcher : IDisposable
         return anyChange;
     }
 
+    private bool RemoveEntryAndDescendants(ulong frn)
+    {
+        if (!_frnMap.Remove(frn, out FileEntry? removed))
+            return false;
+
+        if (removed.IsDirectory)
+        {
+            string oldDir = removed.FullPath;
+            string oldPrefix = oldDir.EndsWith('\\') ? oldDir : oldDir + "\\";
+            List<ulong>? childKeys = null;
+            foreach (var kvp in _frnMap)
+            {
+                string dir = kvp.Value.DirectoryPath;
+                if (dir.Equals(oldDir, StringComparison.OrdinalIgnoreCase) ||
+                    dir.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    childKeys ??= new List<ulong>();
+                    childKeys.Add(kvp.Key);
+                }
+            }
+            if (childKeys is not null)
+            {
+                for (int i = 0; i < childKeys.Count; i++)
+                    _frnMap.Remove(childKeys[i]);
+            }
+        }
+
+        return true;
+    }
+
+    private void UpdateDescendantsDirectoryPath(string oldDir, string newDir)
+    {
+        string oldPrefix = oldDir.EndsWith('\\') ? oldDir : oldDir + "\\";
+        string newPrefix = newDir.EndsWith('\\') ? newDir : newDir + "\\";
+
+        foreach (var entry in _frnMap.Values)
+        {
+            string dir = entry.DirectoryPath;
+            if (dir.Equals(oldDir, StringComparison.OrdinalIgnoreCase))
+            {
+                entry.DirectoryPath = newDir;
+            }
+            else if (dir.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                entry.DirectoryPath = string.Concat(newPrefix, dir.Substring(oldPrefix.Length));
+            }
+        }
+    }
+
     private string? ResolveParentPath(ulong parentFrn, string rootPath)
     {
         if ((parentFrn & 0x0000FFFFFFFFFFFFUL) == 5UL)
             return rootPath;
+
         if (_frnMap.TryGetValue(parentFrn, out FileEntry? parentEntry))
             return parentEntry.FullPath;
+
         return null;
     }
 
@@ -248,3 +327,4 @@ internal sealed class UsnJournalWatcher : IDisposable
         _cts.Dispose();
     }
 }
+
