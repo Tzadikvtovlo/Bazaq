@@ -28,6 +28,7 @@ public enum SizeFilterOperator
 public enum FileCategoryFilter
 {
     All,
+    Folders,
     Documents,
     Images,
     Audio,
@@ -493,6 +494,8 @@ public static class SearchEngine
 
     private static bool MatchesCategory(FileEntry entry, FileCategoryFilter cat)
     {
+        if (cat == FileCategoryFilter.Folders)
+            return entry.IsDirectory;
         if (entry.IsDirectory) return false;
         ReadOnlySpan<char> ext = entry.ExtensionSpan;
         if (ext.IsEmpty) return false;
