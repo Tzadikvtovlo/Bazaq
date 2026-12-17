@@ -16,6 +16,7 @@
 
     <Window.Resources>
         <ui:FileEntryIconConverter x:Key="IconConverter"/>
+        <ui:LargeFileEntryIconConverter x:Key="LargeIconConverter"/>
         <ui:BoolToVisibilityConverter x:Key="BoolVis"/>
         <ui:StringNotEmptyToVisibilityConverter x:Key="StrVis"/>
         <ui:SmartNameFlowDirectionConverter x:Key="SmartNameFlow"/>
@@ -141,8 +142,8 @@
             </Setter>
         </Style>
 
-        <!-- ListView Item -->
-        <Style TargetType="ListViewItem">
+        <!-- ListView Item (Details Mode) -->
+        <Style x:Key="ListItemContainerStyle" TargetType="ListViewItem">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -166,6 +167,99 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelected}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Virtualized Grid/Tile View Resources -->
+        <ItemsPanelTemplate x:Key="TileItemsPanel">
+            <ui:VirtualizingTilePanel TileWidth="172" TileHeight="122"/>
+        </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="TileItemTemplate">
+            <Grid ToolTip="{Binding FullPath}" Margin="8,9,8,7" Background="Transparent">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="42"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Image Grid.Row="0"
+                       Source="{Binding Converter={StaticResource LargeIconConverter}}"
+                       Width="32"
+                       Height="32"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+
+                <TextBlock Grid.Row="1"
+                           Text="{Binding Name}"
+                           FlowDirection="{Binding Name, Converter={StaticResource SmartNameFlow}}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           TextTrimming="CharacterEllipsis"
+                           FontSize="12"
+                           FontWeight="Medium"
+                           LineHeight="15.5"
+                           MaxHeight="33"
+                           VerticalAlignment="Center"
+                           Margin="2,3,2,2"/>
+
+                <StackPanel Grid.Row="2"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            Margin="0,2,0,0">
+                    <TextBlock Text="{Binding ExtensionDisplay}"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource TextSecondary}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text=" • "
+                               FontSize="10.5"
+                               Foreground="{DynamicResource TextMuted}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding SizeDisplay}"
+                               FlowDirection="LeftToRight"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource TextMuted}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="TileItemContainerStyle" TargetType="ListViewItem">
+            <Setter Property="Width" Value="172"/>
+            <Setter Property="Height" Value="122"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Background" Value="{DynamicResource BgSurfaceAlt}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="Bd"
+                                Margin="5"
+                                CornerRadius="8"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelected}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -233,6 +327,15 @@
                                 Click="RefreshDropdownButton_Click"/>
                     </StackPanel>
                 </Border>
+
+                <ToggleButton x:Name="ViewModeToggle"
+                              Content="תצוגת קוביות"
+                              Style="{StaticResource OptionToggleStyle}"
+                              Padding="9,4"
+                              Margin="0,2,6,2"
+                              ToolTip="החלף בין תצוגת רשימה לתצוגת קוביות (Ctrl+G)"
+                              Checked="ViewModeToggle_Changed"
+                              Unchecked="ViewModeToggle_Changed"/>
 
                 <ToggleButton x:Name="CompactModeToggle"
                               Content="קומפקטי"
@@ -659,9 +762,10 @@
                                   Margin="0,2,8,2"
                                   SelectionChanged="SearchCombo_Changed">
                             <ComboBoxItem Content="כל הסוגים" Tag="All" IsSelected="True"/>
+                            <ComboBoxItem Content="תיקיות" Tag="Folders"/>
                             <ComboBoxItem Content="מסמכים" Tag="Documents"/>
                             <ComboBoxItem Content="תמונות" Tag="Images"/>
-                            <ComboBoxItem Content="מוזיקה ושמע" Tag="Audio"/>
+                            <ComboBoxItem Content="אודיו" Tag="Audio"/>
                             <ComboBoxItem Content="וידאו" Tag="Video"/>
                             <ComboBoxItem Content="ארכיונים (ZIP/RAR)" Tag="Archives"/>
                             <ComboBoxItem Content="תוכנות (EXE/MSI)" Tag="Programs"/>
@@ -705,9 +809,13 @@
                       BorderThickness="0"
                       Foreground="{DynamicResource TextPrimary}"
                       SelectionMode="Extended"
+                      ItemContainerStyle="{StaticResource ListItemContainerStyle}"
                       VirtualizingStackPanel.IsVirtualizing="True"
                       VirtualizingStackPanel.VirtualizationMode="Recycling"
+                      VirtualizingStackPanel.ScrollUnit="Pixel"
                       ScrollViewer.IsDeferredScrollingEnabled="False"
+                      PreviewMouseWheel="ResultsListView_PreviewMouseWheel"
+                      ManipulationBoundaryFeedback="ResultsListView_ManipulationBoundaryFeedback"
                       MouseDoubleClick="ResultsListView_MouseDoubleClick"
                       KeyDown="ResultsListView_KeyDown"
                       PreviewMouseLeftButtonDown="ResultsListView_PreviewMouseLeftButtonDown"
@@ -734,7 +842,7 @@
                 </ListView.ContextMenu>
 
                 <ListView.View>
-                    <GridView AllowsColumnReorder="True">
+                    <GridView x:Name="ResultsGridView" AllowsColumnReorder="True">
                         <GridViewColumn Width="290">
                             <GridViewColumnHeader Content="שם" Tag="Name"/>
                             <GridViewColumn.CellTemplate>
@@ -841,4 +949,3 @@
         </Grid>
     </Grid>
 </Window>
-

@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Specialized;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Size = System.Windows.Size;
+
+namespace Bazaq.UI;
+
+public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
+{
+    public static readonly DependencyProperty TileWidthProperty =
+        DependencyProperty.Register(nameof(TileWidth), typeof(double), typeof(VirtualizingTilePanel),
+            new FrameworkPropertyMetadata(172.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public static readonly DependencyProperty TileHeightProperty =
+        DependencyProperty.Register(nameof(TileHeight), typeof(double), typeof(VirtualizingTilePanel),
+            new FrameworkPropertyMetadata(122.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public double TileWidth
+    {
+        get => (double)GetValue(TileWidthProperty);
+        set => SetValue(TileWidthProperty, value);
+    }
+
+    public double TileHeight
+    {
+        get => (double)GetValue(TileHeightProperty);
+        set => SetValue(TileHeightProperty, value);
+    }
+
+    private Size _extent = new(0, 0);
+    private Size _viewport = new(0, 0);
+    private System.Windows.Point _offset = new(0, 0);
+    private int _firstVisibleIndex;
+
+    public bool CanHorizontallyScroll { get; set; }
+    public bool CanVerticallyScroll { get; set; } = true;
+    public double ExtentWidth => _extent.Width;
+    public double ExtentHeight => _extent.Height;
+    public double ViewportWidth => _viewport.Width;
+    public double ViewportHeight => _viewport.Height;
+    public double HorizontalOffset => _offset.X;
+    public double VerticalOffset => _offset.Y;
+    public ScrollViewer? ScrollOwner { get; set; }
+
+    private int GetColumns(double availableWidth)
+    {
+        if (double.IsInfinity(availableWidth) || availableWidth <= 0)
+            return 4;
+        return Math.Max(1, (int)Math.Floor(availableWidth / TileWidth));
+    }
+
+    protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
+    {
+        if (args.Action == NotifyCollectionChangedAction.Reset ||
+            args.Action == NotifyCollectionChangedAction.Remove ||
+            args.Action == NotifyCollectionChangedAction.Replace)
+        {
+            RemoveInternalChildRange(0, InternalChildren.Count);
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                _offset = new System.Windows.Point(0, 0);
+        }
+        InvalidateMeasure();
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var itemsControl = ItemsControl.GetItemsOwner(this);
+        int itemCount = itemsControl?.Items.Count ?? 0;
+
+        double w = double.IsInfinity(availableSize.Width) ? 800 : availableSize.Width;
+        double h = double.IsInfinity(availableSize.Height) ? 500 : availableSize.Height;
+
+        int cols = GetColumns(w);
+        int totalRows = itemCount == 0 ? 0 : (int)Math.Ceiling((double)itemCount / cols);
+
+        _viewport = new Size(w, h);
+        _extent = new Size(cols * TileWidth, totalRows * TileHeight);
+
+        double maxOffsetY = Math.Max(0, _extent.Height - _viewport.Height);
+        if (_offset.Y > maxOffsetY)
+            _offset = new System.Windows.Point(_offset.X, maxOffsetY);
+
+        ScrollOwner?.InvalidateScrollInfo();
+
+        if (itemCount == 0)
+        {
+            CleanUpItems(0, -1);
+            return new Size(w, 0);
+        }
+
+        int firstRow = Math.Max(0, (int)Math.Floor(_offset.Y / TileHeight) - 1);
+        int lastRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + _viewport.Height) / TileHeight) + 1);
+
+        int firstIdx = Math.Clamp(firstRow * cols, 0, itemCount - 1);
+        int lastIdx = Math.Clamp((lastRow + 1) * cols - 1, firstIdx, itemCount - 1);
+        _firstVisibleIndex = firstIdx;
+
+        // Access InternalChildren before ItemContainerGenerator per WPF contract
+        var children = InternalChildren;
+        var generator = ItemContainerGenerator;
+        if (generator is null)
+            return new Size(w, h);
+
+        CleanUpItems(firstIdx, lastIdx);
+
+        GeneratorPosition startPos = generator.GeneratorPositionFromIndex(firstIdx);
+        int childIndex = startPos.Offset == 0 ? startPos.Index : startPos.Index + 1;
+        var childConstraint = new Size(TileWidth, TileHeight);
+
+        using (generator.StartAt(startPos, GeneratorDirection.Forward, true))
+        {
+            for (int itemIdx = firstIdx; itemIdx <= lastIdx; itemIdx++, childIndex++)
+            {
+                if (generator.GenerateNext(out bool newlyRealized) is UIElement child)
+                {
+                    if (newlyRealized)
+                    {
+                        if (childIndex >= children.Count)
+                            AddInternalChild(child);
+                        else
+                            InsertInternalChild(childIndex, child);
+
+                        generator.PrepareItemContainer(child);
+                    }
+                    child.Measure(childConstraint);
+                }
+            }
+        }
+
+        return new Size(w, h);
+    }
+
+    private void CleanUpItems(int minDesiredGenerated, int maxDesiredGenerated)
+    {
+        var children = InternalChildren;
+        var generator = ItemContainerGenerator;
+        if (generator is null) return;
+
+        var recycler = generator as IRecyclingItemContainerGenerator;
+        for (int i = children.Count - 1; i >= 0; i--)
+        {
+            var childGenPos = new GeneratorPosition(i, 0);
+            int itemIndex = generator.IndexFromGeneratorPosition(childGenPos);
+            if (itemIndex < minDesiredGenerated || itemIndex > maxDesiredGenerated)
+            {
+                if (recycler is not null)
+                    recycler.Recycle(childGenPos, 1);
+                else
+                    generator.Remove(childGenPos, 1);
+
+                RemoveInternalChildRange(i, 1);
+            }
+        }
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        int cols = GetColumns(finalSize.Width);
+        double slack = Math.Max(0, finalSize.Width - cols * TileWidth);
+        double startX = slack * 0.5;
+
+        var children = InternalChildren;
+        var generator = ItemContainerGenerator;
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            int itemIndex = generator is not null
+                ? generator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0))
+                : _firstVisibleIndex + i;
+
+            if (itemIndex < 0) itemIndex = _firstVisibleIndex + i;
+
+            int row = itemIndex / cols;
+            int col = itemIndex % cols;
+
+            double x = startX + col * TileWidth;
+            double y = row * TileHeight - _offset.Y;
+
+            children[i].Arrange(new Rect(x, y, TileWidth, TileHeight));
+        }
+
+        return finalSize;
+    }
+
+    protected override void BringIndexIntoView(int index)
+    {
+        if (index < 0) return;
+        int cols = GetColumns(_viewport.Width > 0 ? _viewport.Width : 800);
+        int row = index / cols;
+        double top = row * TileHeight;
+        double bottom = top + TileHeight;
+
+        if (top < _offset.Y)
+            SetVerticalOffset(top);
+        else if (bottom > _offset.Y + _viewport.Height)
+            SetVerticalOffset(bottom - _viewport.Height);
+    }
+
+    public void LineUp() => SetVerticalOffset(_offset.Y - 40);
+    public void LineDown() => SetVerticalOffset(_offset.Y + 40);
+    public void LineLeft() { }
+    public void LineRight() { }
+    public void PageUp() => SetVerticalOffset(_offset.Y - Math.Max(TileHeight, _viewport.Height * 0.85));
+    public void PageDown() => SetVerticalOffset(_offset.Y + Math.Max(TileHeight, _viewport.Height * 0.85));
+    public void PageLeft() { }
+    public void PageRight() { }
+    public void MouseWheelUp() => SetVerticalOffset(_offset.Y - 54);
+    public void MouseWheelDown() => SetVerticalOffset(_offset.Y + 54);
+    public void MouseWheelLeft() { }
+    public void MouseWheelRight() { }
+    public void SetHorizontalOffset(double offset) { }
+
+    public void SetVerticalOffset(double offset)
+    {
+        double maxOffset = Math.Max(0, _extent.Height - _viewport.Height);
+        double clamped = Math.Clamp(offset, 0, maxOffset);
+        if (Math.Abs(clamped - _offset.Y) > 0.1)
+        {
+            _offset = new System.Windows.Point(_offset.X, clamped);
+            InvalidateMeasure();
+            ScrollOwner?.InvalidateScrollInfo();
+        }
+    }
+
+    public Rect MakeVisible(Visual visual, Rect rectangle)
+    {
+        if (visual is DependencyObject dep)
+        {
+            var generator = ItemContainerGenerator;
+            var itemsControl = ItemsControl.GetItemsOwner(this);
+            if (generator is not null && itemsControl is not null)
+            {
+                int idx = itemsControl.ItemContainerGenerator.IndexFromContainer(dep);
+                if (idx >= 0)
+                    BringIndexIntoView(idx);
+            }
+        }
+        return rectangle;
+    }
+}

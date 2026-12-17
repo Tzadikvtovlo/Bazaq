@@ -61,6 +61,10 @@ public partial class MainWindow : Window
     private int _lastTotalMatches = -1;
     private Point _dragStartPoint;
     private bool _isDragging;
+    private ViewBase? _detailsView;
+    private ItemsPanelTemplate? _defaultItemsPanel;
+    private Style? _listItemContainerStyle;
+    private ScrollViewer? _resultsScrollViewer;
 
     public MainWindow(App app, AppSettings settings, DriveIndexManager indexManager)
     {
@@ -78,12 +82,18 @@ public partial class MainWindow : Window
         ElevateButton.Visibility = _indexManager.IsAdministrator ? Visibility.Collapsed : Visibility.Visible;
         UpdateModeBadge();
 
+        _detailsView = ResultsListView.View;
+        _defaultItemsPanel = ResultsListView.ItemsPanel;
+        _listItemContainerStyle = ResultsListView.ItemContainerStyle;
+
         _suppressInputEvents = true;
         SubdirsToggle.IsChecked = _settings.IncludeSubdirectories;
         IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
         CompactModeToggle.IsChecked = _settings.CompactFilters;
+        ViewModeToggle.IsChecked = _settings.ViewMode == ResultsViewMode.Grid;
         _suppressInputEvents = false;
         ApplyCompactMode(_settings.CompactFilters);
+        ApplyViewMode(_settings.ViewMode);
         UpdateSearchModeUi();
 
         _indexManager.IndexUpdated += OnIndexUpdated;
@@ -344,6 +354,34 @@ public partial class MainWindow : Window
         AdvancedSpacerRow.Height = compact ? new GridLength(0) : new GridLength(8);
     }
 
+    private void ViewModeToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressInputEvents || !IsLoaded) return;
+        var mode = ViewModeToggle.IsChecked == true ? ResultsViewMode.Grid : ResultsViewMode.List;
+        _settings.ViewMode = mode;
+        _settings.Save();
+        ApplyViewMode(mode);
+    }
+
+    private void ApplyViewMode(ResultsViewMode mode)
+    {
+        _resultsScrollViewer = null;
+        if (mode == ResultsViewMode.Grid)
+        {
+            ResultsListView.View = null;
+            ResultsListView.ItemsPanel = (ItemsPanelTemplate)FindResource("TileItemsPanel");
+            ResultsListView.ItemTemplate = (DataTemplate)FindResource("TileItemTemplate");
+            ResultsListView.ItemContainerStyle = (Style)FindResource("TileItemContainerStyle");
+        }
+        else
+        {
+            ResultsListView.View = _detailsView;
+            ResultsListView.ItemTemplate = null;
+            ResultsListView.ItemsPanel = _defaultItemsPanel;
+            ResultsListView.ItemContainerStyle = _listItemContainerStyle;
+        }
+    }
+
     private void UpdateSearchModeUi()
     {
         SearchNowButton.Visibility = _settings.SearchAsYouType ? Visibility.Collapsed : Visibility.Visible;
@@ -454,6 +492,11 @@ public partial class MainWindow : Window
         else if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
         {
             RefreshAllButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            ViewModeToggle.IsChecked = !(ViewModeToggle.IsChecked == true);
             e.Handled = true;
         }
         else if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
@@ -569,7 +612,12 @@ public partial class MainWindow : Window
                     {
                         lock (_cacheLock)
                         {
-                            if (Interlocked.Read(ref _indexGeneration) == gen)
+                            if (query.ClearWhenEmpty && query.IsEffectivelyEmpty)
+                            {
+                                _cachedFilterSignature = null;
+                                _cachedAllMatches = null;
+                            }
+                            else if (Interlocked.Read(ref _indexGeneration) == gen)
                             {
                                 _cachedFilterSignature = filterSig;
                                 _cachedAllMatches = res.AllMatches;
@@ -1034,6 +1082,58 @@ public partial class MainWindow : Window
     private FileEntry[] GetSelectedEntries() =>
         ResultsListView.SelectedItems.OfType<FileEntry>().ToArray();
 
+    private ScrollViewer? GetResultsScrollViewer()
+    {
+        if (_resultsScrollViewer is not null && PresentationSource.FromVisual(_resultsScrollViewer) is not null)
+            return _resultsScrollViewer;
+
+        _resultsScrollViewer = FindOuterScrollViewer(ResultsListView);
+        return _resultsScrollViewer;
+    }
+
+    private static ScrollViewer? FindOuterScrollViewer(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv)
+                return sv;
+
+            var nested = FindOuterScrollViewer(child);
+            if (nested is not null)
+                return nested;
+        }
+        return null;
+    }
+
+    private void ResultsListView_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        ScrollViewer? sv = GetResultsScrollViewer();
+        if (sv is null)
+            return;
+
+        if (Keyboard.Modifiers == ModifierKeys.Shift && sv.ScrollableWidth > 0)
+        {
+            double targetX = Math.Clamp(sv.HorizontalOffset - (e.Delta * 0.35), 0, sv.ScrollableWidth);
+            sv.ScrollToHorizontalOffset(targetX);
+            e.Handled = true;
+            return;
+        }
+
+        if (sv.ScrollableHeight <= 0)
+            return;
+
+        double target = Math.Clamp(sv.VerticalOffset - (e.Delta * 0.35), 0, sv.ScrollableHeight);
+        sv.ScrollToVerticalOffset(target);
+        e.Handled = true;
+    }
+
+    private void ResultsListView_ManipulationBoundaryFeedback(object sender, ManipulationBoundaryFeedbackEventArgs e)
+    {
+        e.Handled = true;
+    }
+
     private void ResultsListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject dep)
@@ -1345,4 +1445,3 @@ public partial class MainWindow : Window
         Win32Native.ShellExecuteExW(ref sei);
     }
 }
-
