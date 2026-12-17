@@ -13,6 +13,12 @@ public enum ThemePreference
     Dark
 }
 
+public enum ResultsViewMode
+{
+    List,
+    Grid
+}
+
 public sealed class ExcludedFolderRule
 {
     public string Path { get; set; } = string.Empty;
@@ -45,6 +51,7 @@ public sealed class AppSettings
     public List<ExcludedFolderRule> ExcludedFolderRules { get; set; } = new();
     public bool PauseAllExcludedFolders { get; set; } = false;
     public bool CompactFilters { get; set; } = false;
+    public ResultsViewMode ViewMode { get; set; } = ResultsViewMode.List;
     public double WindowWidth { get; set; } = 1120;
     public double WindowHeight { get; set; } = 720;
 
@@ -125,4 +132,3 @@ public sealed class AppSettings
         catch { }
     }
 }
-
