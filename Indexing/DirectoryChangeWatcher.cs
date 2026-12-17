@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Bazaq.Models;
@@ -24,7 +23,8 @@ internal sealed class DirectoryChangeWatcher : IDisposable
     private readonly char _driveLetter;
     private readonly string _rootPath;
     private readonly string[] _excludedForDrive;
-    private readonly Dictionary<string, FileEntry> _pathMap;
+    // Keyed by existing entry.DirectoryPath strings -> zero duplicate FullPath strings in RAM!
+    private readonly Dictionary<string, List<FileEntry>> _dirMap;
     private readonly Action<char, FileEntry[]> _onSnapshotChanged;
     private readonly Action<char>? _onOverflowRescan;
     private readonly ConcurrentQueue<QueuedChange> _queue = new();
@@ -47,12 +47,25 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         _onSnapshotChanged = onSnapshotChanged;
         _onOverflowRescan = onOverflowRescan;
 
-        _pathMap = new Dictionary<string, FileEntry>(initialEntries.Length + 256, StringComparer.OrdinalIgnoreCase);
+        _dirMap = new Dictionary<string, List<FileEntry>>(
+            Math.Max(256, initialEntries.Length / 12),
+            StringComparer.OrdinalIgnoreCase);
+
         for (int i = 0; i < initialEntries.Length; i++)
         {
             var e = initialEntries[i];
-            _pathMap[e.FullPath] = e;
+            if (e.IsRemoved) continue;
+            if (!_dirMap.TryGetValue(e.DirectoryPath, out var list))
+            {
+                list = new List<FileEntry>(4);
+                _dirMap[e.DirectoryPath] = list;
+            }
+            list.Add(e);
         }
+
+        // Trim oversized slack on directory lists once after initial bulk load
+        foreach (var list in _dirMap.Values)
+            list.TrimExcess();
     }
 
     public void Start()
@@ -115,18 +128,14 @@ internal sealed class DirectoryChangeWatcher : IDisposable
                 bool structuralChange = false;
                 while (_queue.TryDequeue(out var change))
                 {
-                    if (ApplyChange(change) && change.Kind != ChangeKind.Changed)
+                    if (token.IsCancellationRequested) break;
+                    if (ApplyChange(change))
                         structuralChange = true;
                 }
 
-                if (structuralChange)
+                if (structuralChange && !token.IsCancellationRequested)
                 {
-                    FileEntry[] snapshot;
-                    lock (_pathMap)
-                    {
-                        snapshot = _pathMap.Values.ToArray();
-                    }
-                    _onSnapshotChanged(_driveLetter, snapshot);
+                    _onSnapshotChanged(_driveLetter, BuildSnapshot());
                 }
             }
         }
@@ -138,28 +147,60 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         }
     }
 
+    private FileEntry[] BuildSnapshot()
+    {
+        int total = 0;
+        foreach (var list in _dirMap.Values)
+            total += list.Count;
+
+        var arr = new FileEntry[total];
+        int idx = 0;
+        foreach (var list in _dirMap.Values)
+        {
+            for (int i = 0; i < list.Count; i++)
+                arr[idx++] = list[i];
+        }
+        return arr;
+    }
+
     private bool ApplyChange(QueuedChange change)
     {
-        lock (_pathMap)
+        return change.Kind switch
         {
-            switch (change.Kind)
+            ChangeKind.Created => HandleCreated(change.FullPath),
+            ChangeKind.Deleted => HandleDeleted(change.FullPath),
+            ChangeKind.Renamed => HandleRenamed(change.OldFullPath, change.FullPath),
+            ChangeKind.Changed => HandleModified(change.FullPath),
+            _ => false
+        };
+    }
+
+    private static string NormalizeDir(string dirPath)
+    {
+        if (dirPath.Length > 3 && dirPath.EndsWith("\\"))
+            return dirPath.TrimEnd('\\');
+        return dirPath;
+    }
+
+    private bool TryFindEntry(string fullPath, out string dirPath, out string name, out List<FileEntry>? list, out int index)
+    {
+        dirPath = NormalizeDir(Path.GetDirectoryName(fullPath) ?? string.Empty);
+        name = Path.GetFileName(fullPath);
+        list = null;
+        index = -1;
+        if (string.IsNullOrEmpty(dirPath) || string.IsNullOrEmpty(name))
+            return false;
+        if (!_dirMap.TryGetValue(dirPath, out list))
+            return false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
-                case ChangeKind.Created:
-                    return HandleCreated(change.FullPath);
-
-                case ChangeKind.Deleted:
-                    return HandleDeleted(change.FullPath);
-
-                case ChangeKind.Renamed:
-                    return HandleRenamed(change.OldFullPath, change.FullPath);
-
-                case ChangeKind.Changed:
-                    return HandleModified(change.FullPath);
-
-                default:
-                    return false;
+                index = i;
+                return true;
             }
         }
+        return false;
     }
 
     private bool HandleCreated(string fullPath)
@@ -172,7 +213,6 @@ internal sealed class DirectoryChangeWatcher : IDisposable
             if (Directory.Exists(fullPath))
             {
                 bool changed = AddSingleDirectory(fullPath);
-                // If a folder was moved in or restored from Recycle Bin, index its existing contents too
                 if (EnumerateNewDirectoryContents(fullPath))
                     changed = true;
                 return changed;
@@ -184,29 +224,43 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         catch
         {
         }
+
         return false;
     }
 
     private bool HandleDeleted(string fullPath)
     {
-        bool changed = _pathMap.Remove(fullPath, out var removed);
-        string prefix = fullPath.EndsWith('\\') ? fullPath : fullPath + "\\";
+        bool changed = false;
+        bool wasDirectory = false;
 
-        if (removed?.IsDirectory == true || !changed)
+        if (TryFindEntry(fullPath, out _, out _, out var list, out int idx) && list is not null)
         {
-            List<string>? toRemove = null;
-            foreach (string key in _pathMap.Keys)
+            wasDirectory = list[idx].IsDirectory;
+            list.RemoveAt(idx);
+            changed = true;
+        }
+
+        // Remove directory subtree if it is a directory (or unknown deleted folder)
+        if (wasDirectory || !changed)
+        {
+            string normDir = NormalizeDir(fullPath);
+            string prefix = normDir.EndsWith("\\") ? normDir : normDir + "\\";
+            List<string>? keysToRemove = null;
+
+            foreach (string key in _dirMap.Keys)
             {
-                if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                if (key.Equals(normDir, StringComparison.OrdinalIgnoreCase) ||
+                    key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    toRemove ??= new List<string>();
-                    toRemove.Add(key);
+                    keysToRemove ??= new List<string>();
+                    keysToRemove.Add(key);
                 }
             }
-            if (toRemove is not null)
+
+            if (keysToRemove is not null)
             {
-                for (int i = 0; i < toRemove.Count; i++)
-                    _pathMap.Remove(toRemove[i]);
+                for (int i = 0; i < keysToRemove.Count; i++)
+                    _dirMap.Remove(keysToRemove[i]);
                 changed = true;
             }
         }
@@ -222,16 +276,16 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         if (IsIgnoredPath(newPath))
             return HandleDeleted(oldPath);
 
-        if (!_pathMap.TryGetValue(oldPath, out var existing))
+        if (!TryFindEntry(oldPath, out _, out _, out var oldList, out int oldIdx) || oldList is null)
             return HandleCreated(newPath);
 
-        _pathMap.Remove(oldPath);
-
-        string? newDir = Path.GetDirectoryName(newPath);
+        FileEntry existing = oldList[oldIdx];
+        string newDir = NormalizeDir(Path.GetDirectoryName(newPath) ?? string.Empty);
         string newName = Path.GetFileName(newPath);
         if (string.IsNullOrEmpty(newDir) || string.IsNullOrEmpty(newName))
             return true;
 
+        oldList.RemoveAt(oldIdx);
         existing.Name = newName;
         existing.DirectoryPath = newDir;
         try
@@ -241,35 +295,40 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         }
         catch { }
 
-        _pathMap[newPath] = existing;
+        if (!_dirMap.TryGetValue(newDir, out var destList))
+        {
+            destList = new List<FileEntry>(4);
+            _dirMap[newDir] = destList;
+        }
+        destList.Add(existing);
 
         if (existing.IsDirectory)
         {
-            string oldPrefix = oldPath.EndsWith('\\') ? oldPath : oldPath + "\\";
-            string newPrefix = newPath.EndsWith('\\') ? newPath : newPath + "\\";
+            string oldDirNorm = NormalizeDir(oldPath);
+            string oldPrefix = oldDirNorm.EndsWith("\\") ? oldDirNorm : oldDirNorm + "\\";
+            string newDirNorm = NormalizeDir(newPath);
+            string newPrefix = newDirNorm.EndsWith("\\") ? newDirNorm : newDirNorm + "\\";
 
-            var descendants = new List<(string OldKey, string NewKey, FileEntry Entry)>();
-            foreach (var kvp in _pathMap)
+            var movedDirs = new List<(string OldKey, string NewKey, List<FileEntry> Entries)>();
+            foreach (var kvp in _dirMap)
             {
-                if (kvp.Key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
+                if (kvp.Key.Equals(oldDirNorm, StringComparison.OrdinalIgnoreCase))
+                {
+                    movedDirs.Add((kvp.Key, newDirNorm, kvp.Value));
+                }
+                else if (kvp.Key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
                 {
                     string suffix = kvp.Key.Substring(oldPrefix.Length);
-                    descendants.Add((kvp.Key, newPrefix + suffix, kvp.Value));
+                    movedDirs.Add((kvp.Key, newPrefix + suffix, kvp.Value));
                 }
             }
 
-            foreach (var item in descendants)
+            foreach (var item in movedDirs)
             {
-                _pathMap.Remove(item.OldKey);
-                if (item.Entry.DirectoryPath.Equals(oldPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    item.Entry.DirectoryPath = newPath;
-                }
-                else if (item.Entry.DirectoryPath.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    item.Entry.DirectoryPath = newPrefix + item.Entry.DirectoryPath.Substring(oldPrefix.Length);
-                }
-                _pathMap[item.NewKey] = item.Entry;
+                _dirMap.Remove(item.OldKey);
+                for (int i = 0; i < item.Entries.Count; i++)
+                    item.Entries[i].DirectoryPath = item.NewKey;
+                _dirMap[item.NewKey] = item.Entries;
             }
         }
 
@@ -281,7 +340,11 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         if (IsIgnoredPath(fullPath))
             return false;
 
-        if (!_pathMap.TryGetValue(fullPath, out var existing) || existing.IsDirectory)
+        if (!TryFindEntry(fullPath, out _, out _, out var list, out int idx) || list is null)
+            return false;
+
+        FileEntry existing = list[idx];
+        if (existing.IsDirectory)
             return false;
 
         try
@@ -293,6 +356,7 @@ internal sealed class DirectoryChangeWatcher : IDisposable
             long ticks = fi.LastWriteTimeUtc.Ticks;
             long len = fi.Length;
             bool hidden = (fi.Attributes & FileAttributes.Hidden) != 0;
+
             if (existing.Size != len || existing.LastModifiedUtcTicks != ticks || existing.IsHidden != hidden)
             {
                 existing.Size = len;
@@ -308,10 +372,24 @@ internal sealed class DirectoryChangeWatcher : IDisposable
 
     private bool AddSingleDirectory(string dirPath)
     {
-        string? parent = Path.GetDirectoryName(dirPath);
+        string parent = NormalizeDir(Path.GetDirectoryName(dirPath) ?? string.Empty);
         string name = Path.GetFileName(dirPath);
         if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name))
             return false;
+
+        if (_dirMap.TryGetValue(parent, out var list))
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+        }
+        else
+        {
+            list = new List<FileEntry>(4);
+            _dirMap[parent] = list;
+        }
 
         bool hidden = false;
         long ticks = DateTime.UtcNow.Ticks;
@@ -323,16 +401,13 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         }
         catch { }
 
-        if (_pathMap.ContainsKey(dirPath))
-            return false;
-
-        _pathMap[dirPath] = new FileEntry(name, parent, -1, ticks, 0, true, _driveLetter, hidden);
+        list.Add(new FileEntry(name, parent, -1, ticks, 0, true, _driveLetter, hidden));
         return true;
     }
 
     private bool AddOrUpdateFile(string filePath)
     {
-        string? parent = Path.GetDirectoryName(filePath);
+        string parent = NormalizeDir(Path.GetDirectoryName(filePath) ?? string.Empty);
         string name = Path.GetFileName(filePath);
         if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name))
             return false;
@@ -344,17 +419,29 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         long len = fi.Length;
         long ticks = fi.LastWriteTimeUtc.Ticks;
 
-        if (_pathMap.TryGetValue(filePath, out var existing) && !existing.IsDirectory)
+        if (_dirMap.TryGetValue(parent, out var list))
         {
-            if (existing.Size == len && existing.LastModifiedUtcTicks == ticks && existing.IsHidden == hidden)
-                return false;
-            existing.Size = len;
-            existing.LastModifiedUtcTicks = ticks;
-            existing.IsHidden = hidden;
-            return true;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var existing = list[i];
+                if (!existing.IsDirectory && existing.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (existing.Size == len && existing.LastModifiedUtcTicks == ticks && existing.IsHidden == hidden)
+                        return false;
+                    existing.Size = len;
+                    existing.LastModifiedUtcTicks = ticks;
+                    existing.IsHidden = hidden;
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            list = new List<FileEntry>(4);
+            _dirMap[parent] = list;
         }
 
-        _pathMap[filePath] = new FileEntry(name, parent, len, ticks, 0, false, _driveLetter, hidden);
+        list.Add(new FileEntry(name, parent, len, ticks, 0, false, _driveLetter, hidden));
         return true;
     }
 
@@ -407,12 +494,13 @@ internal sealed class DirectoryChangeWatcher : IDisposable
     private bool IsIgnoredPath(string fullPath)
     {
         if (fullPath.Length <= _rootPath.Length) return true;
-        // Skip root system $-folders such as $Recycle.Bin, $SysReset, etc.
+
         if (fullPath.StartsWith(_rootPath, StringComparison.OrdinalIgnoreCase) &&
             fullPath[_rootPath.Length] == '$')
         {
             return true;
         }
+
         return NtfsMftScanner.IsPathExcluded(fullPath, _excludedForDrive);
     }
 
@@ -429,6 +517,7 @@ internal sealed class DirectoryChangeWatcher : IDisposable
             }
         }
         catch { }
+
         _cts.Cancel();
         try { _signal.Set(); } catch { }
         try { _workerTask?.Wait(250); } catch { }
@@ -436,4 +525,3 @@ internal sealed class DirectoryChangeWatcher : IDisposable
         _cts.Dispose();
     }
 }
-

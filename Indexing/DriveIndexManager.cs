@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
@@ -170,6 +171,17 @@ public sealed class DriveIndexManager : IDisposable
 
         var tasks = targets.Select(letter => IndexDriveAsync(letter));
         await Task.WhenAll(tasks).ConfigureAwait(false);
+
+        // Compact transient scan allocations (ConcurrentBag, superseded cache snapshots) cleanly
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: true);
+            }
+            catch { }
+        });
     }
 
     public async Task IndexDriveAsync(char driveLetter)
@@ -556,4 +568,3 @@ public sealed class DriveIndexManager : IDisposable
         IndexUpdated?.Invoke();
     }
 }
-
