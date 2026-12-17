@@ -86,14 +86,14 @@ public sealed class DriveStatusInfo : INotifyPropertyChanged
 
     public bool IsRemovable => DriveType == DriveType.Removable || IsUsbBus;
 
-    public string DriveBadge => $"{Letter}:";
+    public string DriveBadge => $"\u200E{Letter}:\u200E";
 
     public string ShortLabel => VolumeLabel?.Trim() ?? string.Empty;
 
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(VolumeLabel)
-            ? $"{Letter}:"
-            : $"{Letter}: ({VolumeLabel})";
+            ? $"\u200E{Letter}:\u200E"
+            : $"\u200E{Letter}: ({VolumeLabel})\u200E";
 
     public bool IsIndexed
     {
