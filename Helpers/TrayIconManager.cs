@@ -1,4 +1,3 @@
-
 using System;
 using System.Drawing;
 using System.Linq;
@@ -90,7 +89,7 @@ public sealed class TrayIconManager : IDisposable
             if (streamInfo is not null)
             {
                 using var s = streamInfo.Stream;
-                return new Icon(s, new System.Drawing.Size(64, 64));
+                return new Icon(s, new System.Drawing.Size(256, 256));
             }
         }
         catch { }
@@ -160,6 +159,14 @@ public sealed class TrayIconManager : IDisposable
 
     public void ShowBriefPushNotification(string title, string message, int durationMs = 3500)
     {
+        var app = System.Windows.Application.Current;
+        if (app is not null)
+        {
+            app.Dispatcher.BeginInvoke(() =>
+                Bazaq.UI.PushToastWindow.ShowToast(title, message, durationMs, _showWindowAction));
+            return;
+        }
+
         try
         {
             bool temporarilyShown = false;
