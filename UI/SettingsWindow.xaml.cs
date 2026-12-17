@@ -46,6 +46,34 @@ public partial class SettingsWindow : Window
     {
         base.OnSourceInitialized(e);
         ThemeManager.ApplyWindowChrome(this);
+
+        var wa = SystemParameters.WorkArea;
+        if (wa.Width > 0 && wa.Height > 0)
+        {
+            if (Width > wa.Width * 0.94) Width = Math.Max(MinWidth, wa.Width * 0.94);
+            if (Height > wa.Height * 0.90) Height = Math.Max(MinHeight, wa.Height * 0.90);
+        }
+        Loaded += (_, _) => ClampToWorkArea();
+    }
+
+    private void ClampToWorkArea()
+    {
+        var wa = SystemParameters.WorkArea;
+        if (wa.Width <= 0 || wa.Height <= 0) return;
+
+        double w = ActualWidth > 0 ? ActualWidth : Width;
+        double h = ActualHeight > 0 ? ActualHeight : Height;
+        double margin = 8;
+
+        if (Left + w > wa.Right - margin)
+            Left = Math.Max(wa.Left + margin, wa.Right - w - margin);
+        if (Left < wa.Left + margin)
+            Left = wa.Left + margin;
+
+        if (Top + h > wa.Bottom - margin)
+            Top = Math.Max(wa.Top + margin, wa.Bottom - h - margin);
+        if (Top < wa.Top + margin)
+            Top = wa.Top + margin;
     }
 
     private void LoadSettingsToUi()
@@ -224,6 +252,7 @@ public partial class SettingsWindow : Window
         bool prevStartup = _settings.StartWithWindows;
         bool prevStartMin = _settings.StartMinimizedOnStartup;
         bool prevCalcSizes = _settings.CalculateFolderSizes;
+        bool prevWatch = _settings.WatchFixedNtfsDrives;
         var prevExcludedDrives = new HashSet<char>(_settings.ExcludedFixedDrives);
         var prevExcludedFolders = new HashSet<string>(_settings.ExcludedFolders, StringComparer.OrdinalIgnoreCase);
         var prevTheme = _settings.Theme;
@@ -287,6 +316,7 @@ public partial class SettingsWindow : Window
 
         DrivesSelectionChanged = !prevExcludedDrives.SetEquals(newExcludedDrives) ||
                                  !prevExcludedFolders.SetEquals(newExcludedFolders) ||
+                                 prevWatch != _settings.WatchFixedNtfsDrives ||
                                  (!prevCalcSizes && _settings.CalculateFolderSizes);
 
         bool startupChanged =

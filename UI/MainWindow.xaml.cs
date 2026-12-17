@@ -69,20 +69,20 @@ public partial class MainWindow : Window
         _settings = settings;
         _indexManager = indexManager;
 
-        if (settings.WindowWidth >= 780) Width = settings.WindowWidth;
-        if (settings.WindowHeight >= 500) Height = settings.WindowHeight;
+        if (settings.WindowWidth >= 520) Width = settings.WindowWidth;
+        if (settings.WindowHeight >= 360) Height = settings.WindowHeight;
 
         DrivesItemsControl.ItemsSource = _indexManager.Drives;
 
         ElevateButton.Visibility = _indexManager.IsAdministrator ? Visibility.Collapsed : Visibility.Visible;
-        ModeBadgeText.Text = _indexManager.IsAdministrator
-            ? "מצב מנהל • NTFS MFT חי"
-            : "מצב רגיל • סריקה מהירה";
+        UpdateModeBadge();
 
         _suppressInputEvents = true;
         SubdirsToggle.IsChecked = _settings.IncludeSubdirectories;
         IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
+        CompactModeToggle.IsChecked = _settings.CompactFilters;
         _suppressInputEvents = false;
+        ApplyCompactMode(_settings.CompactFilters);
         UpdateSearchModeUi();
 
         _indexManager.IndexUpdated += OnIndexUpdated;
@@ -308,6 +308,33 @@ public partial class MainWindow : Window
         }
 
         base.OnClosing(e);
+    }
+
+    private void UpdateModeBadge()
+    {
+        ModeBadgeText.Text = _indexManager.IsAdministrator
+            ? "מצב מנהל • NTFS MFT חי"
+            : (_settings.WatchFixedNtfsDrives
+                ? "מצב רגיל • מעקב בזמן אמת"
+                : "מצב רגיל • סריקה מהירה");
+    }
+
+    private void CompactModeToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressInputEvents || !IsLoaded) return;
+        bool compact = CompactModeToggle.IsChecked == true;
+        _settings.CompactFilters = compact;
+        _settings.Save();
+        ApplyCompactMode(compact);
+    }
+
+    private void ApplyCompactMode(bool compact)
+    {
+        var vis = compact ? Visibility.Collapsed : Visibility.Visible;
+        PathFilterPanel.Visibility = vis;
+        AdvancedFilterPanel.Visibility = vis;
+        PathSpacerRow.Height = compact ? new GridLength(0) : new GridLength(8);
+        AdvancedSpacerRow.Height = compact ? new GridLength(0) : new GridLength(8);
     }
 
     private void UpdateSearchModeUi()
@@ -810,6 +837,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() == true)
         {
             _app.TrayManager?.SetVisible(_settings.ShowTrayIcon);
+            UpdateModeBadge();
             UpdateSearchModeUi();
 
             _suppressInputEvents = true;
