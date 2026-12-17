@@ -47,6 +47,11 @@ public partial class App : System.Windows.Application
         ThemeManager.Apply(Settings.Theme);
 
         IndexManager = new DriveIndexManager(Settings);
+        StartupTaskHelper.SyncStartupPathSilently(
+            Settings.StartWithWindows,
+            Settings.StartMinimizedOnStartup,
+            Settings.StartAsAdministratorOnStartup,
+            IndexManager.IsAdministrator);
         _mainWindow = new MainWindow(this, Settings, IndexManager);
 
         TrayManager = new TrayIconManager(
@@ -144,3 +149,4 @@ public partial class App : System.Windows.Application
         Shutdown();
     }
 }
+

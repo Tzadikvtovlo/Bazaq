@@ -1,4 +1,3 @@
-
 <Application x:Class="Bazaq.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -311,6 +310,7 @@
                         <ControlTemplate TargetType="CheckBox">
                             <StackPanel Orientation="Horizontal" Background="Transparent">
                                 <Border x:Name="Box"
+                                        FlowDirection="LeftToRight"
                                         Width="16"
                                         Height="16"
                                         CornerRadius="4"
