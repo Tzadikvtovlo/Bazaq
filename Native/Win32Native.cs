@@ -63,6 +63,7 @@ internal static class Win32Native
 
     // SHGetFileInfo
     public const uint SHGFI_ICON = 0x000000100;
+    public const uint SHGFI_LARGEICON = 0x000000000;
     public const uint SHGFI_SMALLICON = 0x000000001;
     public const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
 
@@ -512,4 +513,3 @@ internal static class Win32Native
         out WIN32_FILE_ATTRIBUTE_DATA lpFileInformation);
 
 }
-
