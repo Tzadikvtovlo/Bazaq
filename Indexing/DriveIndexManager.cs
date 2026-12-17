@@ -136,7 +136,7 @@ public sealed class DriveIndexManager : IDisposable
                 {
                     foreach (var d in fixedDrives)
                     {
-                        string[] excl = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, d.Letter);
+                        string[] excl = Array.Empty<string>();
                         if (IndexCacheManager.TryLoadDrive(d.Letter, excl, _settings.CalculateFolderSizes, out FileEntry[] cached, out _))
                         {
                             _snapshots[d.Letter] = cached;
@@ -193,7 +193,7 @@ public sealed class DriveIndexManager : IDisposable
         StatusMessage?.Invoke($"סורק כונן {driveLetter}:...");
 
         var sw = Stopwatch.StartNew();
-        string[] excludedForDrive = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, driveLetter);
+        string[] excludedForDrive = Array.Empty<string>();
 
         try
         {
@@ -491,7 +491,7 @@ public sealed class DriveIndexManager : IDisposable
         {
             if (_snapshots.TryGetValue(d.Letter, out var entries) && entries.Length > 0)
             {
-                string[] excl = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, d.Letter);
+                string[] excl = Array.Empty<string>();
                 IndexCacheManager.SaveDrive(d.Letter, entries, excl, _settings.CalculateFolderSizes);
             }
         }
@@ -533,7 +533,7 @@ public sealed class DriveIndexManager : IDisposable
             }
             else if (_snapshots.TryGetValue(d.Letter, out var entries))
             {
-                string[] excl = NtfsMftScanner.NormalizeExcludedForDrive(_settings.ExcludedFolders, d.Letter);
+                string[] excl = Array.Empty<string>();
                 var dw = new DirectoryChangeWatcher(d.Letter, entries, excl, OnWatcherSnapshotChanged, ltr => _ = IndexDriveAsync(ltr));
                 if (_dirWatchers.TryAdd(d.Letter, dw))
                 {
