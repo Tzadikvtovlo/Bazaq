@@ -451,6 +451,46 @@ public partial class MainWindow : Window
             OpenWildcardHelpDialog();
             e.Handled = true;
         }
+        else if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            RefreshAllButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CompactModeToggle.IsChecked = !(CompactModeToggle.IsChecked == true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            ThemeToggleButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            SettingsButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            NameRegexToggle.IsChecked = !(NameRegexToggle.IsChecked == true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            NameCaseToggle.IsChecked = !(NameCaseToggle.IsChecked == true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            BrowseFolderButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.H && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            IgnoreHiddenToggle.IsChecked = !(IgnoreHiddenToggle.IsChecked == true);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
         {
             ClearAllFilters();

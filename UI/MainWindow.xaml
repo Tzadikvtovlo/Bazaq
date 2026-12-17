@@ -219,7 +219,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Padding="9,4,6,4"
-                                ToolTip="סרוק מחדש את כל הכוננים"
+                                ToolTip="סרוק מחדש את כל הכוננים (F5)"
                                 Click="RefreshAllButton_Click"/>
                         <Border Width="1" Background="{DynamicResource BorderSubtle}" Margin="0,4"/>
                         <Button x:Name="RefreshDropdownButton"
@@ -239,7 +239,7 @@
                               Style="{StaticResource OptionToggleStyle}"
                               Padding="9,4"
                               Margin="0,2,6,2"
-                              ToolTip="הסתר או הצג את שורות הסינון הנוספות לתצוגה קומפקטית"
+                              ToolTip="הסתר או הצג את שורות הסינון הנוספות לתצוגה קומפקטית (Ctrl+K)"
                               Checked="CompactModeToggle_Changed"
                               Unchecked="CompactModeToggle_Changed"/>
 
@@ -248,7 +248,7 @@
                         Style="{StaticResource ModernButtonStyle}"
                         Padding="9,4"
                         Margin="0,2,6,2"
-                        ToolTip="החלף בין מצב בהיר לכהה"
+                        ToolTip="החלף בין מצב בהיר לכהה (Ctrl+T)"
                         Click="ThemeToggleButton_Click"/>
 
                 <Button x:Name="SettingsButton"
@@ -256,6 +256,7 @@
                         Style="{StaticResource ModernButtonStyle}"
                         Padding="9,4"
                         Margin="0,2,0,2"
+                        ToolTip="פתח את חלון ההגדרות (Ctrl+,)"
                         Click="SettingsButton_Click"/>
             </WrapPanel>
         </DockPanel>
@@ -445,6 +446,7 @@
                                      Style="{StaticResource BorderlessSearchBoxStyle}"
                                      FlowDirection="RightToLeft"
                                      TextAlignment="Left"
+                                     ToolTip="חיפוש לפי שם קובץ (Ctrl+F • Enter לחיפוש • ↓ לרשימת התוצאות)"
                                      TextChanged="NameQueryBox_TextChanged"
                                      KeyDown="SearchInput_KeyDown"/>
                             <TextBlock Text="הקלד שם קובץ, מילים, או תווים כלליים (*, ?)"
@@ -495,14 +497,14 @@
                                       Content=".*"
                                       FlowDirection="LeftToRight"
                                       Style="{StaticResource OptionToggleStyle}"
-                                      ToolTip="ביטוי רגולרי (Regex) בשם הקובץ"
+                                      ToolTip="ביטוי רגולרי (Regex) בשם הקובץ (Ctrl+R)"
                                       Margin="0,0,5,0"
                                       Checked="OptionToggle_Changed"
                                       Unchecked="OptionToggle_Changed"/>
                         <ToggleButton x:Name="NameCaseToggle"
                                       Content="Aa"
                                       Style="{StaticResource OptionToggleStyle}"
-                                      ToolTip="התאם אותיות גדולות וקטנות (Match Case)"
+                                      ToolTip="התאם אותיות גדולות וקטנות (Match Case) (Ctrl+M)"
                                       Margin="0,0,5,0"
                                       Checked="OptionToggle_Changed"
                                       Unchecked="OptionToggle_Changed"/>
@@ -537,6 +539,7 @@
                                      Style="{StaticResource BorderlessSearchBoxStyle}"
                                      FlowDirection="LeftToRight"
                                      TextAlignment="Right"
+                                     ToolTip="סנן לפי נתיב או תיקייה (Ctrl+D)"
                                      TextChanged="SearchInput_Changed"
                                      KeyDown="SearchInput_KeyDown"/>
                             <TextBlock Text="סנן לפי נתיב או שם תיקייה..."
@@ -579,7 +582,7 @@
                                 Width="32"
                                 Padding="0,4"
                                 Margin="0,0,5,0"
-                                ToolTip="בחר תיקייה מהמחשב"
+                                ToolTip="בחר תיקייה מהמחשב (Ctrl+O)"
                                 Click="BrowseFolderButton_Click"/>
                         <ToggleButton x:Name="PathRegexToggle"
                                       Content=".*"
@@ -668,7 +671,7 @@
                                       Content="הסתר מוסתרים"
                                       Style="{StaticResource OptionToggleStyle}"
                                       Margin="0,2,0,2"
-                                      ToolTip="התעלם מקבצים ותיקיות מוסתרים (Hidden)"
+                                      ToolTip="התעלם מקבצים ותיקיות מוסתרים (Hidden) (Ctrl+H)"
                                       Checked="OptionToggle_Changed"
                                       Unchecked="OptionToggle_Changed"/>
                     </WrapPanel>
@@ -677,11 +680,13 @@
                         <Button Content="נקה (Esc)"
                                 Style="{StaticResource ModernButtonStyle}"
                                 Margin="0,0,6,0"
+                                ToolTip="נקה את כל שדות החיפוש והסינון (Esc)"
                                 Click="ClearAllButton_Click"/>
                         <Button x:Name="SearchNowButton"
                                 Content="חפש"
                                 Style="{StaticResource AccentButtonStyle}"
                                 Width="76"
+                                ToolTip="בצע חיפוש כעת (Enter)"
                                 Click="SearchNowButton_Click"/>
                     </StackPanel>
                 </Grid>
