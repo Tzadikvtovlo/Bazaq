@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -13,6 +15,32 @@ public static class ShellIconHelper
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> SmallCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, ImageSource?> LargeCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Task<ImageSource?>> PendingSmall = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Task<ImageSource?>> PendingLarge = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SemaphoreSlim ExtractGate = new(2, 2);
+
+    private static volatile ImageSource? _genericSmallFile;
+    private static volatile ImageSource? _genericSmallDir;
+    private static volatile ImageSource? _genericLargeFile;
+    private static volatile ImageSource? _genericLargeDir;
+    private static int _prewarmStarted;
+
+    private static readonly string[] CommonExtensions =
+    {
+        ".exe", ".msi", ".pdf", ".txt", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg", ".ico",
+        ".mp3", ".wav", ".flac", ".m4a", ".mp4", ".mkv", ".avi", ".mov",
+        ".zip", ".rar", ".7z", ".iso", ".dll", ".sys", ".ini", ".cfg", ".log",
+        ".json", ".xml", ".html", ".htm", ".css", ".js", ".cs", ".py", ".lnk", ".url",
+        ".bat", ".cmd", ".ps1", ".dat", ".rtf", ".csv", ".md"
+    };
+
+    public static string GetIconKey(string fileName, bool isDirectory)
+    {
+        if (isDirectory) return "__DIR__";
+        int idx = fileName.LastIndexOf('.');
+        return (idx > 0 && idx < fileName.Length - 1) ? fileName[idx..] : "__FILE__";
+    }
 
     public static ImageSource? GetIcon(string fileName, bool isDirectory) =>
         GetIconInternal(fileName, isDirectory, large: false);
@@ -20,19 +48,82 @@ public static class ShellIconHelper
     public static ImageSource? GetLargeIcon(string fileName, bool isDirectory) =>
         GetIconInternal(fileName, isDirectory, large: true);
 
-    private static ImageSource? GetIconInternal(string fileName, bool isDirectory, bool large)
+    public static bool TryGetCachedIconByKey(string key, bool large, out ImageSource? icon)
     {
-        string key;
-        if (isDirectory)
+        var cache = large ? LargeCache : SmallCache;
+        return cache.TryGetValue(key, out icon);
+    }
+
+    public static ImageSource? GetGenericPlaceholder(bool isDirectory, bool large)
+    {
+        if (large)
         {
-            key = "__DIR__";
+            if (isDirectory)
+                return _genericLargeDir ??= LargeCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, true));
+            return _genericLargeFile ??= LargeCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, true));
         }
         else
         {
-            int idx = fileName.LastIndexOf('.');
-            key = (idx > 0 && idx < fileName.Length - 1) ? fileName[idx..] : "__FILE__";
+            if (isDirectory)
+                return _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, false));
+            return _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, false));
         }
+    }
 
+    public static Task<ImageSource?> GetOrLoadIconAsync(string key, bool isDirectory, bool large)
+    {
+        var cache = large ? LargeCache : SmallCache;
+        if (cache.TryGetValue(key, out ImageSource? cached))
+            return Task.FromResult(cached);
+
+        var pending = large ? PendingLarge : PendingSmall;
+        return pending.GetOrAdd(key, k => Task.Run(async () =>
+        {
+            await ExtractGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (cache.TryGetValue(k, out ImageSource? already))
+                    return already;
+
+                ImageSource? extracted = ExtractShellIcon(k, isDirectory, large);
+                cache.TryAdd(k, extracted);
+                return extracted;
+            }
+            finally
+            {
+                ExtractGate.Release();
+                pending.TryRemove(k, out _);
+            }
+        }));
+    }
+
+    public static void PrewarmCommonExtensionsAsync()
+    {
+        if (Interlocked.Exchange(ref _prewarmStarted, 1) != 0)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, false));
+                _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, false));
+                _genericLargeDir ??= LargeCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, true));
+                _genericLargeFile ??= LargeCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, true));
+
+                foreach (string ext in CommonExtensions)
+                {
+                    LargeCache.GetOrAdd(ext, k => ExtractShellIcon(k, false, true));
+                    SmallCache.GetOrAdd(ext, k => ExtractShellIcon(k, false, false));
+                }
+            }
+            catch { }
+        });
+    }
+
+    private static ImageSource? GetIconInternal(string fileName, bool isDirectory, bool large)
+    {
+        string key = GetIconKey(fileName, isDirectory);
         var cache = large ? LargeCache : SmallCache;
         return cache.GetOrAdd(key, k => ExtractShellIcon(k, isDirectory, large));
     }
@@ -40,7 +131,7 @@ public static class ShellIconHelper
     private static ImageSource? ExtractShellIcon(string key, bool isDirectory, bool large)
     {
         string fakeName = isDirectory ? "folder" : (key == "__FILE__" ? "file" : $"file{key}");
-        uint attrs = isDirectory ? Win32Native.FILE_ATTRIBUTE_DIRECTORY : 0x80u; // FILE_ATTRIBUTE_NORMAL
+        uint attrs = isDirectory ? Win32Native.FILE_ATTRIBUTE_DIRECTORY : 0x80u;
         uint sizeFlag = large ? Win32Native.SHGFI_LARGEICON : Win32Native.SHGFI_SMALLICON;
 
         IntPtr res = Win32Native.SHGetFileInfoW(
