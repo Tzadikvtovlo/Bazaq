@@ -61,11 +61,30 @@ internal static class Win32Native
     public const uint MOD_WIN = 0x0008;
     public const uint MOD_NOREPEAT = 0x4000;
 
-    // SHGetFileInfo
+    // SHGetFileInfo & SHGetImageList
     public const uint SHGFI_ICON = 0x000000100;
     public const uint SHGFI_LARGEICON = 0x000000000;
     public const uint SHGFI_SMALLICON = 0x000000001;
     public const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
+    public const uint SHGFI_SYSICONINDEX = 0x000004000;
+    public const int SHIL_EXTRALARGE = 0x2;
+    public const int ILD_TRANSPARENT = 0x00000001;
+    public static readonly Guid IID_IImageList = new("46EB5926-582E-4017-9FDF-E8998DAA0950");
+
+    [ComImport]
+    [Guid("46EB5926-582E-4017-9FDF-E8998DAA0950")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IImageList
+    {
+        [PreserveSig] int Add(IntPtr hbmImage, IntPtr hbmMask, ref int pi);
+        [PreserveSig] int ReplaceIcon(int i, IntPtr hicon, ref int pi);
+        [PreserveSig] int SetOverlayImage(int iImage, int iOverlay);
+        [PreserveSig] int Replace(int i, IntPtr hbmImage, IntPtr hbmMask);
+        [PreserveSig] int AddMasked(IntPtr hbmImage, int crMask, ref int pi);
+        [PreserveSig] int Draw(IntPtr pimldp);
+        [PreserveSig] int Remove(int i);
+        [PreserveSig] int GetIcon(int i, int flags, out IntPtr picon);
+    }
 
     // FindFirstFileEx
     public const int FindExInfoBasic = 1;
@@ -307,6 +326,9 @@ internal static class Win32Native
         out SHFILEINFOW psfi,
         uint cbSizeFileInfo,
         uint uFlags);
+
+    [DllImport("shell32.dll", PreserveSig = true)]
+    public static extern int SHGetImageList(int iImageList, ref Guid riid, out IImageList ppv);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool DestroyIcon(IntPtr hIcon);
