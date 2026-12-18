@@ -1192,7 +1192,8 @@ public partial class MainWindow : Window
         if (sv.ScrollableHeight <= 0)
             return;
 
-        double target = Math.Clamp(sv.VerticalOffset - (e.Delta * 0.35), 0, sv.ScrollableHeight);
+        double factor = _settings.ViewMode == ResultsViewMode.Grid ? 0.65 : 0.35;
+        double target = Math.Clamp(sv.VerticalOffset - (e.Delta * factor), 0, sv.ScrollableHeight);
         sv.ScrollToVerticalOffset(target);
         e.Handled = true;
     }

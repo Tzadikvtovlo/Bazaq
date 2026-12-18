@@ -79,7 +79,7 @@ public static class AsyncShellIcon
             ImageSource? loaded = t.IsCompletedSuccessfully ? t.Result : null;
             if (loaded is null) return;
 
-            img.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            img.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
                 if (string.Equals(GetPendingKey(img), fullTag, StringComparison.Ordinal))
                     img.Source = loaded;

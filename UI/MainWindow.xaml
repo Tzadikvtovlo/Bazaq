@@ -176,7 +176,7 @@
 
         <!-- Virtualized Grid/Tile View Resources -->
         <ItemsPanelTemplate x:Key="TileItemsPanel">
-            <ui:VirtualizingTilePanel TileWidth="172" TileHeight="128"/>
+            <ui:VirtualizingTilePanel TileWidth="176" TileHeight="136"/>
         </ItemsPanelTemplate>
 
         <Style x:Key="SegmentedViewRadioStyle" TargetType="RadioButton">
@@ -212,11 +212,11 @@
         </Style>
 
         <DataTemplate x:Key="TileItemTemplate">
-            <Grid ToolTip="" ToolTipOpening="TileItem_ToolTipOpening" Margin="8,8,8,6" Background="Transparent" UseLayoutRounding="True">
+            <Grid ToolTip="" ToolTipOpening="TileItem_ToolTipOpening" Margin="8" Background="Transparent" UseLayoutRounding="True" SnapsToDevicePixels="True">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="52"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="56"/>
+                    <RowDefinition Height="36"/>
+                    <RowDefinition Height="18"/>
                 </Grid.RowDefinitions>
 
                 <Image Grid.Row="0"
@@ -242,7 +242,7 @@
                            LineHeight="15.5"
                            MaxHeight="32"
                            VerticalAlignment="Center"
-                           Margin="2,3,2,2"/>
+                           Margin="2,2,2,2"/>
 
                 <StackPanel Grid.Row="2"
                             Orientation="Horizontal"
@@ -266,8 +266,8 @@
         </DataTemplate>
 
         <Style x:Key="TileItemContainerStyle" TargetType="ListViewItem">
-            <Setter Property="Width" Value="172"/>
-            <Setter Property="Height" Value="128"/>
+            <Setter Property="Width" Value="176"/>
+            <Setter Property="Height" Value="136"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
@@ -282,8 +282,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ListViewItem">
                         <Border x:Name="Bd"
-                                Margin="5"
+                                Margin="4"
                                 CornerRadius="8"
+                                UseLayoutRounding="True"
+                                SnapsToDevicePixels="True"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">

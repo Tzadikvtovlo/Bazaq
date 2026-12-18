@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using Bazaq.Helpers;
+using Bazaq.Models;
 using Size = System.Windows.Size;
 
 namespace Bazaq.UI;
@@ -12,11 +15,11 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 {
     public static readonly DependencyProperty TileWidthProperty =
         DependencyProperty.Register(nameof(TileWidth), typeof(double), typeof(VirtualizingTilePanel),
-            new FrameworkPropertyMetadata(172.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+            new FrameworkPropertyMetadata(176.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     public static readonly DependencyProperty TileHeightProperty =
         DependencyProperty.Register(nameof(TileHeight), typeof(double), typeof(VirtualizingTilePanel),
-            new FrameworkPropertyMetadata(128.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+            new FrameworkPropertyMetadata(136.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     public double TileWidth
     {
@@ -34,6 +37,16 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
     private Size _viewport = new(0, 0);
     private System.Windows.Point _offset = new(0, 0);
     private int _firstVisibleIndex;
+    private int _lastCols = -1;
+    private int _lastFirstIdx = -1;
+    private int _lastLastIdx = -1;
+    private int _lastKeepMinIdx = -1;
+    private int _lastKeepMaxIdx = -1;
+    private double _lastTileWidth = -1;
+    private double _lastTileHeight = -1;
+    private bool _layoutDirty = true;
+    private int _lastPrefetchStart = -1;
+    private int _lastPrefetchEnd = -1;
 
     public bool CanHorizontallyScroll { get; set; }
     public bool CanVerticallyScroll { get; set; } = true;
@@ -54,6 +67,14 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
     protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
     {
+        _layoutDirty = true;
+        _lastFirstIdx = -1;
+        _lastLastIdx = -1;
+        _lastKeepMinIdx = -1;
+        _lastKeepMaxIdx = -1;
+        _lastPrefetchStart = -1;
+        _lastPrefetchEnd = -1;
+
         if (args.Action == NotifyCollectionChangedAction.Reset ||
             args.Action == NotifyCollectionChangedAction.Remove ||
             args.Action == NotifyCollectionChangedAction.Replace)
@@ -93,17 +114,22 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         if (itemCount == 0)
         {
             CleanUpItems(0, -1);
+            _lastFirstIdx = -1;
+            _lastLastIdx = -1;
+            _lastKeepMinIdx = -1;
+            _lastKeepMaxIdx = -1;
+            _layoutDirty = false;
             return new Size(w, 0);
         }
 
         int firstVisibleRow = Math.Max(0, (int)Math.Floor(_offset.Y / TileHeight));
         int lastVisibleRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + _viewport.Height) / TileHeight));
 
-        int firstRow = Math.Max(0, firstVisibleRow - 3);
-        int lastRow = Math.Min(totalRows - 1, lastVisibleRow + 3);
+        int firstRow = Math.Max(0, firstVisibleRow - 1);
+        int lastRow = Math.Min(totalRows - 1, lastVisibleRow + 1);
 
-        int keepFirstRow = Math.Max(0, firstVisibleRow - 6);
-        int keepLastRow = Math.Min(totalRows - 1, lastVisibleRow + 6);
+        int keepFirstRow = Math.Max(0, firstVisibleRow - 3);
+        int keepLastRow = Math.Min(totalRows - 1, lastVisibleRow + 3);
 
         int firstIdx = Math.Clamp(firstRow * cols, 0, itemCount - 1);
         int lastIdx = Math.Clamp((lastRow + 1) * cols - 1, firstIdx, itemCount - 1);
@@ -111,17 +137,55 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         int keepMaxIdx = Math.Clamp((keepLastRow + 1) * cols - 1, keepMinIdx, itemCount - 1);
         _firstVisibleIndex = firstIdx;
 
+        // Prefetch icons a few rows ahead so scrolling tiles arrive with warm cache
+        if (itemsControl is not null)
+        {
+            int pfStart = Math.Clamp(Math.Max(0, firstVisibleRow - 4) * cols, 0, itemCount - 1);
+            int pfEnd = Math.Clamp((Math.Min(totalRows - 1, lastVisibleRow + 5) + 1) * cols - 1, pfStart, itemCount - 1);
+            if (pfStart != _lastPrefetchStart || pfEnd != _lastPrefetchEnd)
+            {
+                _lastPrefetchStart = pfStart;
+                _lastPrefetchEnd = pfEnd;
+                var items = itemsControl.Items;
+                var keys = new List<(string Key, bool IsDirectory)>(Math.Min(48, pfEnd - pfStart + 1));
+                for (int idx = pfStart; idx <= pfEnd; idx++)
+                {
+                    if (items[idx] is FileEntry fe)
+                        keys.Add((ShellIconHelper.GetIconKey(fe.Name, fe.IsDirectory), fe.IsDirectory));
+                }
+                if (keys.Count > 0)
+                    ShellIconHelper.PrefetchKeys(keys, large: true);
+            }
+        }
+
         // Access InternalChildren before ItemContainerGenerator per WPF contract
         var children = InternalChildren;
         var generator = ItemContainerGenerator;
         if (generator is null)
             return new Size(w, h);
 
-        CleanUpItems(keepMinIdx, keepMaxIdx);
+        var childConstraint = new Size(TileWidth, TileHeight);
+        bool tileSizeChanged = Math.Abs(_lastTileWidth - TileWidth) > 0.01 || Math.Abs(_lastTileHeight - TileHeight) > 0.01;
+
+        if (!_layoutDirty && !tileSizeChanged && cols == _lastCols && firstIdx == _lastFirstIdx && lastIdx == _lastLastIdx)
+        {
+            for (int i = 0; i < children.Count; i++)
+            {
+                if (!children[i].IsMeasureValid)
+                    children[i].Measure(childConstraint);
+            }
+            return new Size(w, h);
+        }
+
+        if (_layoutDirty || keepMinIdx != _lastKeepMinIdx || keepMaxIdx != _lastKeepMaxIdx)
+        {
+            CleanUpItems(keepMinIdx, keepMaxIdx);
+            _lastKeepMinIdx = keepMinIdx;
+            _lastKeepMaxIdx = keepMaxIdx;
+        }
 
         GeneratorPosition startPos = generator.GeneratorPositionFromIndex(firstIdx);
         int childIndex = startPos.Offset == 0 ? startPos.Index : startPos.Index + 1;
-        var childConstraint = new Size(TileWidth, TileHeight);
 
         using (generator.StartAt(startPos, GeneratorDirection.Forward, true))
         {
@@ -138,10 +202,18 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
                         generator.PrepareItemContainer(child);
                     }
-                    child.Measure(childConstraint);
+                    if (newlyRealized || tileSizeChanged || !child.IsMeasureValid)
+                        child.Measure(childConstraint);
                 }
             }
         }
+
+        _lastCols = cols;
+        _lastFirstIdx = firstIdx;
+        _lastLastIdx = lastIdx;
+        _lastTileWidth = TileWidth;
+        _lastTileHeight = TileHeight;
+        _layoutDirty = false;
 
         return new Size(w, h);
     }
@@ -173,8 +245,11 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
     {
         int cols = GetColumns(finalSize.Width);
         double slack = Math.Max(0, finalSize.Width - cols * TileWidth);
-        double startX = Math.Round(slack * 0.5);
-        double offsetY = Math.Round(_offset.Y);
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        double scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        double startX = Math.Round(slack * 0.5 * scaleX) / scaleX;
+        double offsetY = Math.Round(_offset.Y * scaleY) / scaleY;
 
         var children = InternalChildren;
         var generator = ItemContainerGenerator;
