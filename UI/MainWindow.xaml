@@ -176,7 +176,7 @@
 
         <!-- Virtualized Grid/Tile View Resources -->
         <ItemsPanelTemplate x:Key="TileItemsPanel">
-            <ui:VirtualizingTilePanel TileWidth="172" TileHeight="122"/>
+            <ui:VirtualizingTilePanel TileWidth="172" TileHeight="128"/>
         </ItemsPanelTemplate>
 
         <Style x:Key="SegmentedViewRadioStyle" TargetType="RadioButton">
@@ -212,9 +212,9 @@
         </Style>
 
         <DataTemplate x:Key="TileItemTemplate">
-            <Grid ToolTip="" ToolTipOpening="TileItem_ToolTipOpening" Margin="8,9,8,7" Background="Transparent">
+            <Grid ToolTip="" ToolTipOpening="TileItem_ToolTipOpening" Margin="8,8,8,6" Background="Transparent" UseLayoutRounding="True">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="42"/>
+                    <RowDefinition Height="52"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
@@ -222,8 +222,12 @@
                 <Image Grid.Row="0"
                        ui:AsyncShellIcon.IsLarge="True"
                        ui:AsyncShellIcon.Entry="{Binding}"
-                       Width="32"
-                       Height="32"
+                       Width="48"
+                       Height="48"
+                       Stretch="Uniform"
+                       UseLayoutRounding="True"
+                       SnapsToDevicePixels="True"
+                       RenderOptions.BitmapScalingMode="HighQuality"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"/>
 
@@ -236,7 +240,7 @@
                            FontSize="12"
                            FontWeight="Medium"
                            LineHeight="15.5"
-                           MaxHeight="33"
+                           MaxHeight="32"
                            VerticalAlignment="Center"
                            Margin="2,3,2,2"/>
 
@@ -263,7 +267,9 @@
 
         <Style x:Key="TileItemContainerStyle" TargetType="ListViewItem">
             <Setter Property="Width" Value="172"/>
-            <Setter Property="Height" Value="122"/>
+            <Setter Property="Height" Value="128"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="Background" Value="{DynamicResource BgSurfaceAlt}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
@@ -291,7 +297,6 @@
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelected}"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
-                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -942,6 +947,7 @@
                       VirtualizingStackPanel.VirtualizationMode="Recycling"
                       VirtualizingStackPanel.ScrollUnit="Pixel"
                       ScrollViewer.IsDeferredScrollingEnabled="False"
+                      UseLayoutRounding="True"
                       PreviewMouseWheel="ResultsListView_PreviewMouseWheel"
                       ManipulationBoundaryFeedback="ResultsListView_ManipulationBoundaryFeedback"
                       MouseDoubleClick="ResultsListView_MouseDoubleClick"

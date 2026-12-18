@@ -16,7 +16,7 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
     public static readonly DependencyProperty TileHeightProperty =
         DependencyProperty.Register(nameof(TileHeight), typeof(double), typeof(VirtualizingTilePanel),
-            new FrameworkPropertyMetadata(122.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+            new FrameworkPropertyMetadata(128.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     public double TileWidth
     {
@@ -173,7 +173,8 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
     {
         int cols = GetColumns(finalSize.Width);
         double slack = Math.Max(0, finalSize.Width - cols * TileWidth);
-        double startX = slack * 0.5;
+        double startX = Math.Round(slack * 0.5);
+        double offsetY = Math.Round(_offset.Y);
 
         var children = InternalChildren;
         var generator = ItemContainerGenerator;
@@ -190,7 +191,7 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
             int col = itemIndex % cols;
 
             double x = startX + col * TileWidth;
-            double y = row * TileHeight - _offset.Y;
+            double y = row * TileHeight - offsetY;
 
             children[i].Arrange(new Rect(x, y, TileWidth, TileHeight));
         }
