@@ -10,13 +10,19 @@ using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using Bazaq.Models;
+using Bazaq.Search;
 
 namespace Bazaq.Indexing;
 
+public readonly record struct DriveSnapshot(FileEntry[] Entries, bool IsSortedByName);
+
 public sealed class DriveIndexManager : IDisposable
 {
+    public static readonly Comparison<FileEntry> NameAscComparison =
+        static (a, b) => SearchEngine.CompareNamesFast(a.Name, b.Name);
+
     private readonly AppSettings _settings;
-    private readonly ConcurrentDictionary<char, FileEntry[]> _snapshots = new();
+    private readonly ConcurrentDictionary<char, DriveSnapshot> _snapshots = new();
     private readonly ConcurrentDictionary<char, CancellationTokenSource> _activeScans = new();
     private readonly ConcurrentDictionary<char, UsnJournalWatcher> _watchers = new();
     private readonly ConcurrentDictionary<char, DirectoryChangeWatcher> _dirWatchers = new();
@@ -45,6 +51,16 @@ public sealed class DriveIndexManager : IDisposable
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
     }
 
+    private static bool CheckIsSortedByName(FileEntry[] entries)
+    {
+        for (int i = 1; i < entries.Length; i++)
+        {
+            if (SearchEngine.CompareNamesFast(entries[i - 1].Name, entries[i].Name) > 0)
+                return false;
+        }
+        return true;
+    }
+
     public void RefreshDrivesList()
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -68,7 +84,6 @@ public sealed class DriveIndexManager : IDisposable
 
         lock (_drivesLock)
         {
-            var existingLetters = Drives.Select(d => d.Letter).ToHashSet();
             var activeLetters = currentDrives.Select(d => d.Letter).ToHashSet();
 
             for (int i = Drives.Count - 1; i >= 0; i--)
@@ -140,7 +155,9 @@ public sealed class DriveIndexManager : IDisposable
                         string[] excl = Array.Empty<string>();
                         if (IndexCacheManager.TryLoadDrive(d.Letter, excl, _settings.CalculateFolderSizes, out FileEntry[] cached, out _))
                         {
-                            _snapshots[d.Letter] = cached;
+                            if (!CheckIsSortedByName(cached) && cached.Length > 1)
+                                Array.Sort(cached, NameAscComparison);
+                            _snapshots[d.Letter] = new DriveSnapshot(cached, IsSortedByName: true);
                             d.EntryCount = cached.Length;
                             d.IsIndexed = true;
                             anyLoaded = true;
@@ -172,7 +189,7 @@ public sealed class DriveIndexManager : IDisposable
         var tasks = targets.Select(letter => IndexDriveAsync(letter));
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
-        // Compact transient scan allocations (ConcurrentBag, superseded cache snapshots) cleanly
+        // Compact transient scan allocations cleanly
         _ = Task.Run(() =>
         {
             try
@@ -216,11 +233,15 @@ public sealed class DriveIndexManager : IDisposable
             {
                 try
                 {
-                    MftScanResult mft = await Task.Run(
-                        () => NtfsMftScanner.ScanDrive(driveLetter, excludedForDrive, cts.Token),
-                        cts.Token).ConfigureAwait(false);
+                    MftScanResult mft = await Task.Run(() =>
+                    {
+                        var res = NtfsMftScanner.ScanDrive(driveLetter, excludedForDrive, cts.Token);
+                        if (res.Entries.Length > 1 && !cts.Token.IsCancellationRequested)
+                            Array.Sort(res.Entries, NameAscComparison);
+                        return res;
+                    }, cts.Token).ConfigureAwait(false);
 
-                    _snapshots[driveLetter] = mft.Entries;
+                    _snapshots[driveLetter] = new DriveSnapshot(mft.Entries, IsSortedByName: true);
                     info.EntryCount = mft.Entries.Length;
                     info.IsIndexed = true;
                     info.IsScanning = false;
@@ -274,16 +295,20 @@ public sealed class DriveIndexManager : IDisposable
                 catch { }
             }
 
-            FileEntry[] entries = await Task.Run(
-                () => FastDirectoryScanner.ScanDrive(
+            FileEntry[] entries = await Task.Run(() =>
+            {
+                var arr = FastDirectoryScanner.ScanDrive(
                     driveLetter,
                     info.IsRemovable,
                     excludedForDrive,
                     _settings.CalculateFolderSizes,
-                    cts.Token),
-                cts.Token).ConfigureAwait(false);
+                    cts.Token);
+                if (arr.Length > 1 && !cts.Token.IsCancellationRequested)
+                    Array.Sort(arr, NameAscComparison);
+                return arr;
+            }, cts.Token).ConfigureAwait(false);
 
-            _snapshots[driveLetter] = entries;
+            _snapshots[driveLetter] = new DriveSnapshot(entries, IsSortedByName: true);
             info.EntryCount = entries.Length;
             info.IsIndexed = true;
             info.IsScanning = false;
@@ -486,13 +511,13 @@ public sealed class DriveIndexManager : IDisposable
         get
         {
             int total = 0;
-            foreach (var arr in _snapshots.Values)
-                total += arr.Length;
+            foreach (var snap in _snapshots.Values)
+                total += snap.Entries.Length;
             return total;
         }
     }
 
-    public IEnumerable<KeyValuePair<char, FileEntry[]>> GetSnapshots() => _snapshots;
+    public IEnumerable<KeyValuePair<char, DriveSnapshot>> GetSnapshots() => _snapshots;
 
     public void SaveAllCaches()
     {
@@ -501,10 +526,10 @@ public sealed class DriveIndexManager : IDisposable
 
         foreach (var d in Drives.Where(x => !x.IsRemovable && x.IsIndexed).ToList())
         {
-            if (_snapshots.TryGetValue(d.Letter, out var entries) && entries.Length > 0)
+            if (_snapshots.TryGetValue(d.Letter, out var snap) && snap.Entries.Length > 0)
             {
                 string[] excl = Array.Empty<string>();
-                IndexCacheManager.SaveDrive(d.Letter, entries, excl, _settings.CalculateFolderSizes);
+                IndexCacheManager.SaveDrive(d.Letter, snap.Entries, excl, _settings.CalculateFolderSizes);
             }
         }
     }
@@ -536,17 +561,16 @@ public sealed class DriveIndexManager : IDisposable
             return;
         }
 
-        // Re-enable live watchers cleanly on already-indexed fixed drives
         foreach (var d in Drives.Where(x => !x.IsRemovable && x.IsIndexed && !x.IsWatching && !_settings.ExcludedFixedDrives.Contains(x.Letter)).ToList())
         {
             if (IsAdministrator && string.Equals(d.FileSystem, "NTFS", StringComparison.OrdinalIgnoreCase))
             {
                 _ = IndexDriveAsync(d.Letter);
             }
-            else if (_snapshots.TryGetValue(d.Letter, out var entries))
+            else if (_snapshots.TryGetValue(d.Letter, out var snap))
             {
                 string[] excl = Array.Empty<string>();
-                var dw = new DirectoryChangeWatcher(d.Letter, entries, excl, OnWatcherSnapshotChanged, ltr => _ = IndexDriveAsync(ltr));
+                var dw = new DirectoryChangeWatcher(d.Letter, snap.Entries, excl, OnWatcherSnapshotChanged, ltr => _ = IndexDriveAsync(ltr));
                 if (_dirWatchers.TryAdd(d.Letter, dw))
                 {
                     dw.Start();
@@ -562,7 +586,7 @@ public sealed class DriveIndexManager : IDisposable
 
     private void OnWatcherSnapshotChanged(char ltr, FileEntry[] updatedSnapshot)
     {
-        _snapshots[ltr] = updatedSnapshot;
+        _snapshots[ltr] = new DriveSnapshot(updatedSnapshot, IsSortedByName: false);
         if (Drives.FirstOrDefault(x => x.Letter == ltr) is { } dInfo)
             dInfo.EntryCount = updatedSnapshot.Length;
         IndexUpdated?.Invoke();
