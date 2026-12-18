@@ -68,6 +68,7 @@ internal static class Win32Native
     public const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
     public const uint SHGFI_SYSICONINDEX = 0x000004000;
     public const int SHIL_EXTRALARGE = 0x2;
+    public const int SHIL_JUMBO = 0x4;
     public const int ILD_TRANSPARENT = 0x00000001;
     public static readonly Guid IID_IImageList = new("46EB5926-582E-4017-9FDF-E8998DAA0950");
 
