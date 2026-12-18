@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,9 +16,11 @@ public static class ShellIconHelper
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> SmallCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, ImageSource?> LargeCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<int, ImageSource?> SmallByIconIndex = new();
+    private static readonly ConcurrentDictionary<int, ImageSource?> LargeByIconIndex = new();
     private static readonly ConcurrentDictionary<string, Task<ImageSource?>> PendingSmall = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, Task<ImageSource?>> PendingLarge = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly SemaphoreSlim ExtractGate = new(2, 2);
+    private static readonly SemaphoreSlim ExtractGate = new(4, 4);
 
     private static volatile ImageSource? _genericSmallFile;
     private static volatile ImageSource? _genericSmallDir;
@@ -32,7 +35,9 @@ public static class ShellIconHelper
         ".mp3", ".wav", ".flac", ".m4a", ".mp4", ".mkv", ".avi", ".mov",
         ".zip", ".rar", ".7z", ".iso", ".dll", ".sys", ".ini", ".cfg", ".log",
         ".json", ".xml", ".html", ".htm", ".css", ".js", ".cs", ".py", ".lnk", ".url",
-        ".bat", ".cmd", ".ps1", ".dat", ".rtf", ".csv", ".md"
+        ".bat", ".cmd", ".ps1", ".dat", ".rtf", ".csv", ".md",
+        ".ttf", ".otf", ".woff", ".woff2", ".cdf-ms", ".mui", ".cab", ".cat", ".man",
+        ".pak", ".bin", ".db", ".sqlite", ".tmp", ".bak", ".000"
     };
 
     public static string GetIconKey(string fileName, bool isDirectory)
@@ -97,6 +102,30 @@ public static class ShellIconHelper
         }));
     }
 
+    public static void PrefetchKeys(IReadOnlyList<(string Key, bool IsDirectory)> keys, bool large)
+    {
+        if (keys.Count == 0) return;
+        var cache = large ? LargeCache : SmallCache;
+        var list = new List<(string Key, bool IsDirectory)>(keys.Count);
+        for (int i = 0; i < keys.Count; i++)
+        {
+            var item = keys[i];
+            if (!cache.ContainsKey(item.Key))
+                list.Add(item);
+        }
+        if (list.Count == 0) return;
+
+        _ = Task.Run(() =>
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var (k, isDir) = list[i];
+                if (!cache.ContainsKey(k))
+                    _ = GetOrLoadIconAsync(k, isDir, large);
+            }
+        });
+    }
+
     public static void PrewarmCommonExtensionsAsync()
     {
         if (Interlocked.Exchange(ref _prewarmStarted, 1) != 0)
@@ -106,10 +135,10 @@ public static class ShellIconHelper
         {
             try
             {
-                _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, false));
-                _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, false));
                 _genericLargeDir ??= LargeCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, true));
                 _genericLargeFile ??= LargeCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, true));
+                _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, false));
+                _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, false));
 
                 foreach (string ext in CommonExtensions)
                 {
@@ -133,15 +162,29 @@ public static class ShellIconHelper
         string fakeName = isDirectory ? "folder" : (key == "__FILE__" ? "file" : $"file{key}");
         uint attrs = isDirectory ? Win32Native.FILE_ATTRIBUTE_DIRECTORY : 0x80u;
 
-        if (large)
+        IntPtr idxRes = Win32Native.SHGetFileInfoW(
+            fakeName,
+            attrs,
+            out Win32Native.SHFILEINFOW idxInfo,
+            (uint)Marshal.SizeOf<Win32Native.SHFILEINFOW>(),
+            Win32Native.SHGFI_SYSICONINDEX | Win32Native.SHGFI_USEFILEATTRIBUTES);
+
+        if (idxRes != IntPtr.Zero)
         {
-            ImageSource? extraLarge = ExtractExtraLargeIcon(fakeName, attrs);
-            if (extraLarge is not null)
-                return extraLarge;
+            var byIndexCache = large ? LargeByIconIndex : SmallByIconIndex;
+            if (byIndexCache.TryGetValue(idxInfo.iIcon, out ImageSource? byIdx))
+                return byIdx;
+
+            if (large)
+            {
+                ImageSource? jumbo = ExtractFromImageList(idxInfo.iIcon, Win32Native.SHIL_JUMBO, requireHighResContent: true)
+                                  ?? ExtractFromImageList(idxInfo.iIcon, Win32Native.SHIL_EXTRALARGE, requireHighResContent: false);
+                if (jumbo is not null)
+                    return byIndexCache.GetOrAdd(idxInfo.iIcon, jumbo);
+            }
         }
 
         uint sizeFlag = large ? Win32Native.SHGFI_LARGEICON : Win32Native.SHGFI_SMALLICON;
-
         IntPtr res = Win32Native.SHGetFileInfoW(
             fakeName,
             attrs,
@@ -159,6 +202,8 @@ public static class ShellIconHelper
                 Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions());
             bmp.Freeze();
+            if (idxRes != IntPtr.Zero)
+                (large ? LargeByIconIndex : SmallByIconIndex).TryAdd(idxInfo.iIcon, bmp);
             return bmp;
         }
         catch
@@ -171,28 +216,18 @@ public static class ShellIconHelper
         }
     }
 
-    private static ImageSource? ExtractExtraLargeIcon(string fakeName, uint attrs)
+    private static BitmapSource? ExtractFromImageList(int iconIndex, int imageListType, bool requireHighResContent)
     {
-        IntPtr res = Win32Native.SHGetFileInfoW(
-            fakeName,
-            attrs,
-            out Win32Native.SHFILEINFOW shfi,
-            (uint)Marshal.SizeOf<Win32Native.SHFILEINFOW>(),
-            Win32Native.SHGFI_SYSICONINDEX | Win32Native.SHGFI_USEFILEATTRIBUTES);
-
-        if (res == IntPtr.Zero)
-            return null;
-
         Guid iid = Win32Native.IID_IImageList;
         Win32Native.IImageList? imgList = null;
         IntPtr hIcon = IntPtr.Zero;
         try
         {
-            int hr = Win32Native.SHGetImageList(Win32Native.SHIL_EXTRALARGE, ref iid, out imgList);
+            int hr = Win32Native.SHGetImageList(imageListType, ref iid, out imgList);
             if (hr != 0 || imgList is null)
                 return null;
 
-            int hrIcon = imgList.GetIcon(shfi.iIcon, Win32Native.ILD_TRANSPARENT, out hIcon);
+            int hrIcon = imgList.GetIcon(iconIndex, Win32Native.ILD_TRANSPARENT, out hIcon);
             if (hrIcon != 0 || hIcon == IntPtr.Zero)
                 return null;
 
@@ -200,6 +235,10 @@ public static class ShellIconHelper
                 hIcon,
                 Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions());
+
+            if (requireHighResContent && !HasHighResContent(bmp, 68))
+                return null;
+
             bmp.Freeze();
             return bmp;
         }
@@ -214,5 +253,39 @@ public static class ShellIconHelper
             if (imgList is not null)
                 Marshal.ReleaseComObject(imgList);
         }
+    }
+
+    private static bool HasHighResContent(BitmapSource bmp, int thresholdPx)
+    {
+        int w = bmp.PixelWidth;
+        int h = bmp.PixelHeight;
+        if (w <= thresholdPx && h <= thresholdPx)
+            return true;
+
+        int stride = w * 4;
+        byte[] pixels = new byte[stride * h];
+        bmp.CopyPixels(pixels, stride, 0);
+
+        for (int y = thresholdPx; y < h; y += 3)
+        {
+            int rowOff = y * stride;
+            for (int x = 0; x < w; x += 3)
+            {
+                if (pixels[rowOff + x * 4 + 3] > 8)
+                    return true;
+            }
+        }
+
+        for (int y = 0; y < thresholdPx; y += 3)
+        {
+            int rowOff = y * stride;
+            for (int x = thresholdPx; x < w; x += 3)
+            {
+                if (pixels[rowOff + x * 4 + 3] > 8)
+                    return true;
+            }
+        }
+
+        return false;
     }
 }
