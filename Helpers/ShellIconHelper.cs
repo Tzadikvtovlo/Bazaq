@@ -132,6 +132,14 @@ public static class ShellIconHelper
     {
         string fakeName = isDirectory ? "folder" : (key == "__FILE__" ? "file" : $"file{key}");
         uint attrs = isDirectory ? Win32Native.FILE_ATTRIBUTE_DIRECTORY : 0x80u;
+
+        if (large)
+        {
+            ImageSource? extraLarge = ExtractExtraLargeIcon(fakeName, attrs);
+            if (extraLarge is not null)
+                return extraLarge;
+        }
+
         uint sizeFlag = large ? Win32Native.SHGFI_LARGEICON : Win32Native.SHGFI_SMALLICON;
 
         IntPtr res = Win32Native.SHGetFileInfoW(
@@ -160,6 +168,51 @@ public static class ShellIconHelper
         finally
         {
             Win32Native.DestroyIcon(shfi.hIcon);
+        }
+    }
+
+    private static ImageSource? ExtractExtraLargeIcon(string fakeName, uint attrs)
+    {
+        IntPtr res = Win32Native.SHGetFileInfoW(
+            fakeName,
+            attrs,
+            out Win32Native.SHFILEINFOW shfi,
+            (uint)Marshal.SizeOf<Win32Native.SHFILEINFOW>(),
+            Win32Native.SHGFI_SYSICONINDEX | Win32Native.SHGFI_USEFILEATTRIBUTES);
+
+        if (res == IntPtr.Zero)
+            return null;
+
+        Guid iid = Win32Native.IID_IImageList;
+        Win32Native.IImageList? imgList = null;
+        IntPtr hIcon = IntPtr.Zero;
+        try
+        {
+            int hr = Win32Native.SHGetImageList(Win32Native.SHIL_EXTRALARGE, ref iid, out imgList);
+            if (hr != 0 || imgList is null)
+                return null;
+
+            int hrIcon = imgList.GetIcon(shfi.iIcon, Win32Native.ILD_TRANSPARENT, out hIcon);
+            if (hrIcon != 0 || hIcon == IntPtr.Zero)
+                return null;
+
+            BitmapSource bmp = Imaging.CreateBitmapSourceFromHIcon(
+                hIcon,
+                Int32Rect.Empty,
+                BitmapSizeOptions.FromEmptyOptions());
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hIcon != IntPtr.Zero)
+                Win32Native.DestroyIcon(hIcon);
+            if (imgList is not null)
+                Marshal.ReleaseComObject(imgList);
         }
     }
 }
