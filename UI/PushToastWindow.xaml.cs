@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using WinForms = System.Windows.Forms;
 
 namespace Bazaq.UI;
 
@@ -19,8 +20,8 @@ public partial class PushToastWindow : Window
         _onClick = onClick;
         TitleText.Text = title;
         MessageText.Text = message;
-
         Opacity = 0;
+
         _closeTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(Math.Max(durationMs, 4200))
@@ -33,10 +34,12 @@ public partial class PushToastWindow : Window
 
         Loaded += (_, _) =>
         {
+            UpdateLayout();
             PositionBottomCorner();
             BeginFade(0, 1, 180);
             _closeTimer.Start();
         };
+
         SizeChanged += (_, _) => PositionBottomCorner();
     }
 
@@ -59,11 +62,34 @@ public partial class PushToastWindow : Window
 
     private void PositionBottomCorner()
     {
-        var wa = SystemParameters.WorkArea;
+        Rect wa = SystemParameters.WorkArea;
+        try
+        {
+            var source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget is not null)
+            {
+                var screen = WinForms.Screen.PrimaryScreen;
+                if (screen is not null)
+                {
+                    var px = screen.WorkingArea;
+                    var tl = source.CompositionTarget.TransformFromDevice.Transform(new System.Windows.Point(px.Left, px.Top));
+                    var br = source.CompositionTarget.TransformFromDevice.Transform(new System.Windows.Point(px.Right, px.Bottom));
+                    wa = new Rect(tl, br);
+                }
+            }
+        }
+        catch { }
+
         if (wa.Width <= 0 || wa.Height <= 0) return;
-        double h = ActualHeight > 0 ? ActualHeight : 104;
-        Left = wa.Left + 8;
-        Top = Math.Max(wa.Top + 8, wa.Bottom - h - 8);
+        double w = ActualWidth > 0 ? ActualWidth : Width;
+        double h = ActualHeight > 0 ? ActualHeight : 112;
+
+        double targetLeft = wa.Left + 10;
+        if (targetLeft + w > wa.Right - 10)
+            targetLeft = Math.Max(wa.Left + 8, wa.Right - w - 10);
+
+        Left = targetLeft;
+        Top = Math.Max(wa.Top + 10, wa.Bottom - h - 10);
     }
 
     private void BeginFade(double from, double to, int ms, Action? completed = null)
@@ -117,4 +143,3 @@ public partial class PushToastWindow : Window
         CloseImmediate();
     }
 }
-

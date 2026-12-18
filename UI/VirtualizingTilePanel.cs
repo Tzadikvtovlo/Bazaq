@@ -76,6 +76,10 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         int cols = GetColumns(w);
         int totalRows = itemCount == 0 ? 0 : (int)Math.Ceiling((double)itemCount / cols);
 
+        Size prevViewport = _viewport;
+        Size prevExtent = _extent;
+        double prevOffsetY = _offset.Y;
+
         _viewport = new Size(w, h);
         _extent = new Size(cols * TileWidth, totalRows * TileHeight);
 
@@ -83,7 +87,8 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         if (_offset.Y > maxOffsetY)
             _offset = new System.Windows.Point(_offset.X, maxOffsetY);
 
-        ScrollOwner?.InvalidateScrollInfo();
+        if (prevViewport != _viewport || prevExtent != _extent || Math.Abs(_offset.Y - prevOffsetY) > 0.1)
+            ScrollOwner?.InvalidateScrollInfo();
 
         if (itemCount == 0)
         {
@@ -91,11 +96,19 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
             return new Size(w, 0);
         }
 
-        int firstRow = Math.Max(0, (int)Math.Floor(_offset.Y / TileHeight) - 1);
-        int lastRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + _viewport.Height) / TileHeight) + 1);
+        int firstVisibleRow = Math.Max(0, (int)Math.Floor(_offset.Y / TileHeight));
+        int lastVisibleRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + _viewport.Height) / TileHeight));
+
+        int firstRow = Math.Max(0, firstVisibleRow - 3);
+        int lastRow = Math.Min(totalRows - 1, lastVisibleRow + 3);
+
+        int keepFirstRow = Math.Max(0, firstVisibleRow - 6);
+        int keepLastRow = Math.Min(totalRows - 1, lastVisibleRow + 6);
 
         int firstIdx = Math.Clamp(firstRow * cols, 0, itemCount - 1);
         int lastIdx = Math.Clamp((lastRow + 1) * cols - 1, firstIdx, itemCount - 1);
+        int keepMinIdx = Math.Clamp(keepFirstRow * cols, 0, itemCount - 1);
+        int keepMaxIdx = Math.Clamp((keepLastRow + 1) * cols - 1, keepMinIdx, itemCount - 1);
         _firstVisibleIndex = firstIdx;
 
         // Access InternalChildren before ItemContainerGenerator per WPF contract
@@ -104,7 +117,7 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         if (generator is null)
             return new Size(w, h);
 
-        CleanUpItems(firstIdx, lastIdx);
+        CleanUpItems(keepMinIdx, keepMaxIdx);
 
         GeneratorPosition startPos = generator.GeneratorPositionFromIndex(firstIdx);
         int childIndex = startPos.Offset == 0 ? startPos.Index : startPos.Index + 1;

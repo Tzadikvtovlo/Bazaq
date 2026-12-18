@@ -38,7 +38,7 @@
                                         Background="{DynamicResource BgSurfaceAlt}"
                                         BorderBrush="{DynamicResource BorderSubtle}"
                                         BorderThickness="0,0,0,1"
-                                        CornerRadius="8,8,0,0"
+                                        CornerRadius="0"
                                         ClipToBounds="True">
                                     <ScrollViewer HorizontalScrollBarVisibility="Hidden"
                                                   VerticalScrollBarVisibility="Hidden"
@@ -179,8 +179,40 @@
             <ui:VirtualizingTilePanel TileWidth="172" TileHeight="122"/>
         </ItemsPanelTemplate>
 
+        <Style x:Key="SegmentedViewRadioStyle" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="9,3"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtle}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="TileItemTemplate">
-            <Grid ToolTip="{Binding FullPath}" Margin="8,9,8,7" Background="Transparent">
+            <Grid ToolTip="" ToolTipOpening="TileItem_ToolTipOpening" Margin="8,9,8,7" Background="Transparent">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="42"/>
                     <RowDefinition Height="*"/>
@@ -188,10 +220,10 @@
                 </Grid.RowDefinitions>
 
                 <Image Grid.Row="0"
-                       Source="{Binding Converter={StaticResource LargeIconConverter}}"
+                       ui:AsyncShellIcon.IsLarge="True"
+                       ui:AsyncShellIcon.Entry="{Binding}"
                        Width="32"
                        Height="32"
-                       RenderOptions.BitmapScalingMode="HighQuality"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"/>
 
@@ -327,15 +359,6 @@
                                 Click="RefreshDropdownButton_Click"/>
                     </StackPanel>
                 </Border>
-
-                <ToggleButton x:Name="ViewModeToggle"
-                              Content="תצוגת קוביות"
-                              Style="{StaticResource OptionToggleStyle}"
-                              Padding="9,4"
-                              Margin="0,2,6,2"
-                              ToolTip="החלף בין תצוגת רשימה לתצוגת קוביות (Ctrl+G)"
-                              Checked="ViewModeToggle_Changed"
-                              Unchecked="ViewModeToggle_Changed"/>
 
                 <ToggleButton x:Name="CompactModeToggle"
                               Content="קומפקטי"
@@ -490,10 +513,12 @@
                 <TextBlock x:Name="UsbBannerText"
                            Grid.Column="1"
                            VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,0,12,0"
                            Foreground="{DynamicResource TextPrimary}"
                            FontSize="13"
                            FontWeight="SemiBold"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="סרוק כונן כעת"
                             Style="{StaticResource AccentButtonStyle}"
                             Padding="11,4"
@@ -508,7 +533,7 @@
                             Style="{StaticResource ModernButtonStyle}"
                             Padding="9,4"
                             Click="UsbBannerDismiss_Click"/>
-                </StackPanel>
+                </WrapPanel>
             </Grid>
         </Border>
 
@@ -797,14 +822,117 @@
             </Grid>
         </Border>
 
-        <!-- 4. Virtualized Results ListView -->
+        <!-- 4. Virtualized Results Box -->
         <Border Grid.Row="4"
                 Background="{DynamicResource BgSurface}"
                 BorderBrush="{DynamicResource BorderSubtle}"
                 BorderThickness="1"
                 CornerRadius="9"
                 ClipToBounds="True">
-            <ListView x:Name="ResultsListView"
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Integrated Results Header Strip (View Mode Switcher + Grid Sort Controls) -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource BgSurfaceAlt}"
+                        BorderBrush="{DynamicResource BorderSubtle}"
+                        BorderThickness="0,0,0,1"
+                        CornerRadius="8,8,0,0"
+                        Padding="10,4">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="תוצאות החיפוש"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       VerticalAlignment="Center"/>
+
+                            <StackPanel x:Name="GridSortPanel"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <Border Width="1" Height="14" Background="{DynamicResource BorderSubtle}" Margin="10,0"/>
+                                <TextBlock Text="מיון:"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextMuted}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0"/>
+                                <ComboBox x:Name="GridSortCombo"
+                                          Style="{StaticResource ModernComboStyle}"
+                                          Padding="7,2"
+                                          FontSize="11.5"
+                                          Width="108"
+                                          SelectionChanged="GridSortCombo_Changed">
+                                    <ComboBoxItem Content="שם" Tag="Name" IsSelected="True"/>
+                                    <ComboBoxItem Content="תיקייה" Tag="Directory"/>
+                                    <ComboBoxItem Content="גודל" Tag="Size"/>
+                                    <ComboBoxItem Content="תאריך שינוי" Tag="DateModified"/>
+                                    <ComboBoxItem Content="סוג" Tag="Extension"/>
+                                </ComboBox>
+                                <Button x:Name="GridSortDirBtn"
+                                        Content="↑"
+                                        Style="{StaticResource ModernButtonStyle}"
+                                        Padding="7,2"
+                                        FontSize="11.5"
+                                        Margin="4,0,0,0"
+                                        ToolTip="הפוך כיוון מיון"
+                                        Click="GridSortDirBtn_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Grid.Column="1"
+                                Background="{DynamicResource BgSurface}"
+                                BorderBrush="{DynamicResource BorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="2"
+                                ToolTip="החלף בין תצוגת רשימה לקוביות (Ctrl+G)">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="ListViewModeBtn"
+                                             GroupName="ResultsViewModeGroup"
+                                             Style="{StaticResource SegmentedViewRadioStyle}"
+                                             IsChecked="True"
+                                             Checked="ViewModeRadio_Changed">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M1,2 H11 M1,6 H11 M1,10 H11"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                              StrokeThickness="1.4"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Width="12" Height="12"
+                                              Margin="0,0,5,0"
+                                              VerticalAlignment="Center"/>
+                                        <TextBlock Text="רשימה" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="GridViewModeBtn"
+                                             GroupName="ResultsViewModeGroup"
+                                             Style="{StaticResource SegmentedViewRadioStyle}"
+                                             Checked="ViewModeRadio_Changed">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M1,1 H5 V5 H1 Z M7,1 H11 V5 H7 Z M1,7 H5 V11 H1 Z M7,7 H11 V11 H7 Z"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                              Width="12" Height="12"
+                                              Margin="0,0,5,0"
+                                              VerticalAlignment="Center"/>
+                                        <TextBlock Text="קוביות" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <ListView Grid.Row="1"
+                          x:Name="ResultsListView"
                       Background="Transparent"
                       BorderThickness="0"
                       Foreground="{DynamicResource TextPrimary}"
@@ -927,7 +1055,8 @@
                         </GridViewColumn>
                     </GridView>
                 </ListView.View>
-            </ListView>
+                </ListView>
+            </Grid>
         </Border>
 
         <!-- 5. Clean Status Bar -->

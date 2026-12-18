@@ -1,12 +1,92 @@
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Bazaq.Helpers;
 using Bazaq.Models;
 using FlowDir = System.Windows.FlowDirection;
+using WpfImage = System.Windows.Controls.Image;
 
 namespace Bazaq.UI;
+
+public static class AsyncShellIcon
+{
+    public static readonly DependencyProperty EntryProperty =
+        DependencyProperty.RegisterAttached(
+            "Entry",
+            typeof(FileEntry),
+            typeof(AsyncShellIcon),
+            new PropertyMetadata(null, OnEntryChanged));
+
+    public static readonly DependencyProperty IsLargeProperty =
+        DependencyProperty.RegisterAttached(
+            "IsLarge",
+            typeof(bool),
+            typeof(AsyncShellIcon),
+            new PropertyMetadata(false));
+
+    private static readonly DependencyProperty PendingKeyProperty =
+        DependencyProperty.RegisterAttached(
+            "PendingKey",
+            typeof(string),
+            typeof(AsyncShellIcon),
+            new PropertyMetadata(null));
+
+    public static FileEntry? GetEntry(DependencyObject obj) => (FileEntry?)obj.GetValue(EntryProperty);
+    public static void SetEntry(DependencyObject obj, FileEntry? value) => obj.SetValue(EntryProperty, value);
+
+    public static bool GetIsLarge(DependencyObject obj) => (bool)obj.GetValue(IsLargeProperty);
+    public static void SetIsLarge(DependencyObject obj, bool value) => obj.SetValue(IsLargeProperty, value);
+
+    private static string? GetPendingKey(DependencyObject obj) => (string?)obj.GetValue(PendingKeyProperty);
+    private static void SetPendingKey(DependencyObject obj, string? value) => obj.SetValue(PendingKeyProperty, value);
+
+    private static void OnEntryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not WpfImage img)
+            return;
+
+        if (e.NewValue is not FileEntry entry)
+        {
+            img.ClearValue(PendingKeyProperty);
+            img.Source = null;
+            return;
+        }
+
+        bool large = GetIsLarge(img);
+        string key = ShellIconHelper.GetIconKey(entry.Name, entry.IsDirectory);
+        string fullTag = large ? string.Concat("L:", key) : string.Concat("S:", key);
+
+        if (string.Equals(GetPendingKey(img), fullTag, StringComparison.Ordinal) && img.Source is not null)
+            return;
+
+        SetPendingKey(img, fullTag);
+
+        if (ShellIconHelper.TryGetCachedIconByKey(key, large, out ImageSource? cached))
+        {
+            img.Source = cached;
+            return;
+        }
+
+        img.Source = ShellIconHelper.GetGenericPlaceholder(entry.IsDirectory, large);
+        bool isDir = entry.IsDirectory;
+
+        _ = ShellIconHelper.GetOrLoadIconAsync(key, isDir, large).ContinueWith(t =>
+        {
+            ImageSource? loaded = t.IsCompletedSuccessfully ? t.Result : null;
+            if (loaded is null) return;
+
+            img.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (string.Equals(GetPendingKey(img), fullTag, StringComparison.Ordinal))
+                    img.Source = loaded;
+            });
+        }, TaskScheduler.Default);
+    }
+}
 
 public sealed class FileEntryIconConverter : IValueConverter
 {

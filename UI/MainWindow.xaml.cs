@@ -90,11 +90,14 @@ public partial class MainWindow : Window
         SubdirsToggle.IsChecked = _settings.IncludeSubdirectories;
         IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
         CompactModeToggle.IsChecked = _settings.CompactFilters;
-        ViewModeToggle.IsChecked = _settings.ViewMode == ResultsViewMode.Grid;
+        GridViewModeBtn.IsChecked = _settings.ViewMode == ResultsViewMode.Grid;
+        ListViewModeBtn.IsChecked = _settings.ViewMode != ResultsViewMode.Grid;
         _suppressInputEvents = false;
         ApplyCompactMode(_settings.CompactFilters);
         ApplyViewMode(_settings.ViewMode);
+        SyncGridSortUi();
         UpdateSearchModeUi();
+        ShellIconHelper.PrewarmCommonExtensionsAsync();
 
         _indexManager.IndexUpdated += OnIndexUpdated;
         _indexManager.MetadataEnriched += OnMetadataEnriched;
@@ -263,7 +266,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             _pendingBannerDriveLetter = drv.Letter;
-            UsbBannerText.Text = $"זוהה כונן חיצוני / נשלף {drv.DisplayTitle} — לחץ לסריקה מהירה (ללא נעילת הכונן בעת ניתוק)";
+            UsbBannerText.Text = $"זוהה כונן חדש {drv.DisplayTitle} — מוכן לסריקה מהירה ולחיפוש";
             UsbBanner.Visibility = Visibility.Visible;
             if (!IsVisible || WindowState == WindowState.Minimized)
             {
@@ -354,10 +357,11 @@ public partial class MainWindow : Window
         AdvancedSpacerRow.Height = compact ? new GridLength(0) : new GridLength(8);
     }
 
-    private void ViewModeToggle_Changed(object sender, RoutedEventArgs e)
+    private void ViewModeRadio_Changed(object sender, RoutedEventArgs e)
     {
         if (_suppressInputEvents || !IsLoaded) return;
-        var mode = ViewModeToggle.IsChecked == true ? ResultsViewMode.Grid : ResultsViewMode.List;
+        var mode = GridViewModeBtn.IsChecked == true ? ResultsViewMode.Grid : ResultsViewMode.List;
+        if (_settings.ViewMode == mode) return;
         _settings.ViewMode = mode;
         _settings.Save();
         ApplyViewMode(mode);
@@ -372,6 +376,7 @@ public partial class MainWindow : Window
             ResultsListView.ItemsPanel = (ItemsPanelTemplate)FindResource("TileItemsPanel");
             ResultsListView.ItemTemplate = (DataTemplate)FindResource("TileItemTemplate");
             ResultsListView.ItemContainerStyle = (Style)FindResource("TileItemContainerStyle");
+            GridSortPanel.Visibility = Visibility.Visible;
         }
         else
         {
@@ -379,7 +384,50 @@ public partial class MainWindow : Window
             ResultsListView.ItemTemplate = null;
             ResultsListView.ItemsPanel = _defaultItemsPanel;
             ResultsListView.ItemContainerStyle = _listItemContainerStyle;
+            GridSortPanel.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void SyncGridSortUi()
+    {
+        _suppressInputEvents = true;
+        foreach (ComboBoxItem item in GridSortCombo.Items)
+        {
+            if (Enum.TryParse<SortColumn>(item.Tag?.ToString(), out var c) && c == _sortColumn)
+            {
+                GridSortCombo.SelectedItem = item;
+                break;
+            }
+        }
+        GridSortDirBtn.Content = _sortAscending ? "↑" : "↓";
+        _suppressInputEvents = false;
+    }
+
+    private void GridSortCombo_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressInputEvents || !IsLoaded) return;
+        if (GridSortCombo.SelectedItem is ComboBoxItem item &&
+            Enum.TryParse<SortColumn>(item.Tag?.ToString(), out var col) &&
+            col != _sortColumn)
+        {
+            _sortColumn = col;
+            _sortAscending = col is not (SortColumn.Size or SortColumn.DateModified);
+            SyncGridSortUi();
+            ScheduleSearch(immediate: true, sortOnly: true);
+        }
+    }
+
+    private void GridSortDirBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _sortAscending = !_sortAscending;
+        SyncGridSortUi();
+        ScheduleSearch(immediate: true, sortOnly: true);
+    }
+
+    private void TileItem_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is FileEntry entry)
+            fe.ToolTip = entry.FullPath;
     }
 
     private void UpdateSearchModeUi()
@@ -496,7 +544,10 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            ViewModeToggle.IsChecked = !(ViewModeToggle.IsChecked == true);
+            if (GridViewModeBtn.IsChecked == true)
+                ListViewModeBtn.IsChecked = true;
+            else
+                GridViewModeBtn.IsChecked = true;
             e.Handled = true;
         }
         else if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
@@ -569,7 +620,23 @@ public partial class MainWindow : Window
             try
             {
                 if (!immediate)
-                    await Task.Delay(backgroundRefresh ? 320 : 15, debounceCts.Token).ConfigureAwait(false);
+                {
+                    int delayMs;
+                    if (backgroundRefresh)
+                    {
+                        delayMs = 320;
+                    }
+                    else
+                    {
+                        string nt = query.NameText.Trim();
+                        bool isBroad = string.IsNullOrEmpty(query.PathText) &&
+                                       query.Category == FileCategoryFilter.All &&
+                                       query.SizeOp == SizeFilterOperator.None &&
+                                       (nt.Length == 1 || nt == "*" || nt == "*." || nt == "*.*");
+                        delayMs = isBroad ? 110 : 15;
+                    }
+                    await Task.Delay(delayMs, debounceCts.Token).ConfigureAwait(false);
+                }
 
                 if (debounceCts.Token.IsCancellationRequested) return;
 
@@ -595,7 +662,7 @@ public partial class MainWindow : Window
                     {
                         NtfsMftScanner.EnrichEntriesOnDemand(cached, runCts.Token);
                     }
-                    FileEntry[] sorted = SearchEngine.SortAndCap(cached, query.SortBy, query.SortAscending, query.MaxResults);
+                    FileEntry[] sorted = SearchEngine.SortAndCap(cached, query.SortBy, query.SortAscending, query.MaxResults, runCts.Token);
                     sw.Stop();
                     res = new SearchResult
                     {
@@ -1072,6 +1139,7 @@ public partial class MainWindow : Window
                     // Size & Date default to largest/newest first on initial click
                     _sortAscending = col is not (SortColumn.Size or SortColumn.DateModified);
                 }
+                SyncGridSortUi();
                 ScheduleSearch(immediate: true, sortOnly: true);
             }
         }

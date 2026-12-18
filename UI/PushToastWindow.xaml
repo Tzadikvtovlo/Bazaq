@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="בזק — התראה"
-        Width="396"
+        Width="416"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -16,7 +16,7 @@
         MouseEnter="Window_MouseEnter"
         MouseLeave="Window_MouseLeave">
     <Border x:Name="CardBorder"
-            Margin="10"
+            Margin="12"
             Background="{DynamicResource BgSurface}"
             BorderBrush="{DynamicResource BorderStrong}"
             BorderThickness="1"
@@ -58,17 +58,22 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,2">
-                    <TextBlock Text="בזק — חיפוש קבצים מיידי"
+                <Grid Grid.Row="0" Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="בזק — חיפוש קבצים מיידי"
                                FontSize="11"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextMuted}"
                                VerticalAlignment="Center"/>
-                    <Button Content="×"
+                    <Button Grid.Column="1"
+                            Content="×"
                             Width="20"
                             Height="20"
                             Padding="0"
-                            HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             Background="Transparent"
                             BorderThickness="0"
@@ -85,15 +90,15 @@
                            FontWeight="Bold"
                            Foreground="{DynamicResource TextPrimary}"
                            TextWrapping="Wrap"
-                           Margin="0,0,0,3"/>
+                           Margin="0,0,0,4"/>
 
                 <TextBlock x:Name="MessageText"
                            Grid.Row="2"
                            FontSize="12.5"
+                           LineHeight="17.5"
                            Foreground="{DynamicResource TextSecondary}"
                            TextWrapping="Wrap"/>
             </Grid>
         </Grid>
     </Border>
 </Window>
-
