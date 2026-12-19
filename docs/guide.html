@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>מדריך חיפוש מתקדם ו־Regex — בזק (Bazaq)</title>
+  <meta name="description" content="מדריך מלא ומפורט לחיפוש בבזק: תווים כלליים (*, ?, *.*), מילים מרובות, ביטויים רגולריים (Regex) עם כל הכללים, סינון תיקיות, גודל, קטגוריות ובודק תבניות חי." />
+  <link rel="icon" type="image/png" href="assets/bazaq-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("bazaq_site_theme");
+        var dark = saved === "dark" || (saved !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/bazaq-icon.png" alt="סמל בזק" width="28" height="28" />
+        <span>בזק</span>
+      </a>
+      <nav class="site-nav" aria-label="ניווט ראשי">
+        <a class="nav-link" href="index.html#showcase">תצוגה</a>
+        <a class="nav-link" href="index.html#features">יכולות</a>
+        <a class="nav-link" href="index.html#download">הורדה</a>
+        <a class="nav-link active" href="guide.html">מדריך חיפוש</a>
+      </nav>
+      <div class="header-action">
+        <a class="btn btn-primary btn-sm" href="index.html#download">הורדה</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="guide-hero">
+    <div class="container guide-hero-top">
+      <div>
+        <div class="section-kicker">מדריך שימוש מלא</div>
+        <h1>חיפוש בתווים כלליים ו־Regex</h1>
+        <p>כל הכללים, הקיצורים והדוגמאות של מנוע החיפוש בבזק — מותאם בדיוק לאופן שבו התוכנה מנתחת ומריצה שאילתות.</p>
+      </div>
+      <button type="button" class="icon-btn" data-theme-toggle aria-label="החלפת מצב תאורה">
+        <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <main class="container guide-layout">
+    <aside class="guide-toc" aria-label="תוכן עניינים">
+      <div class="toc-heading">במדריך זה</div>
+      <a class="toc-link active" href="#tester">בודק תבניות חי</a>
+      <a class="toc-link" href="#basics">יסודות החיפוש</a>
+      <a class="toc-link" href="#wildcards">תווים כלליים (* / ?)</a>
+      <a class="toc-link" href="#regex">כללי Regex מלאים</a>
+      <a class="toc-link" href="#paths-filters">תיקיות, גודל וסוג</a>
+      <a class="toc-link" href="#recipes">מתכונים מוכנים</a>
+      <a class="toc-link" href="#shortcuts">קיצורי מקלדת</a>
+    </aside>
+
+    <div class="guide-content">
+      <!-- Interactive Tester -->
+      <section id="tester" class="guide-block">
+        <h2>בודק תבניות חי</h2>
+        <p>נסו כאן תבניות חיפוש ממש כמו בשדה <strong>שם קובץ</strong> בבזק. ניתן ללחוץ על כפתור "נסו" בכל אחת מהדוגמאות בהמשך הדף כדי לטעון אותה לכאן מיד.</p>
+        <div class="tester-card">
+          <div class="tester-controls">
+            <input id="tester-input" class="tester-input" type="text" placeholder="*.pdf  או  דוח 2026  או  \d{4}\.(jpg|png)$" autocomplete="off" spellcheck="false" />
+            <button id="tester-regex" type="button" class="toggle-btn ltr" title="מצב ביטוי רגולרי (Regex)">.* Regex</button>
+            <button id="tester-case" type="button" class="toggle-btn ltr" title="התאמת אותיות גדולות/קטנות">Aa</button>
+          </div>
+          <div id="tester-status" class="tester-status"></div>
+          <div id="tester-list" class="tester-list"></div>
+        </div>
+      </section>
+
+      <!-- Basics -->
+      <section id="basics" class="guide-block">
+        <h2>1. יסודות החיפוש בבזק</h2>
+        <p>ברירת המחדל בשדה החיפוש אינה דורשת שום תחביר מיוחד. הקלדת טקסט רגיל מוצאת כל קובץ או תיקייה ששמם <strong>מכיל</strong> את הטקסט — לא משנה אם הוא בהתחלה, באמצע או בסוף.</p>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>דפוס</th>
+                <th>הסבר</th>
+                <th>בדיקה</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><button type="button" class="copy-pattern" data-copy="דוח">דוח</button></td>
+                <td>מוצא כל פריט שבשמו מופיעה המילה "דוח"</td>
+                <td><button type="button" class="try-btn" data-try-pattern="דוח" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="copy-pattern" data-copy="חשבונית 2026">חשבונית 2026</button></td>
+                <td><strong>ריבוי מילים (AND):</strong> רווח מפריד בין תנאים. יימצאו רק פריטים המכילים את כל המילים, בכל סדר.</td>
+                <td><button type="button" class="try-btn" data-try-pattern="חשבונית 2026" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="copy-pattern" data-copy="חשבונית 2026 *.pdf">חשבונית 2026 *.pdf</button></td>
+                <td>שילוב חופשי של מילים רגילות ותווים כלליים באותה שאילתה.</td>
+                <td><button type="button" class="try-btn" data-try-pattern="חשבונית 2026 *.pdf" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="copy-pattern" data-copy="IMG">IMG</button> + <span class="code-chip">Aa</span></td>
+                <td>ברירת המחדל אינה מבחינה בין אותיות גדולות לקטנות באנגלית. לחיצה על <span class="code-chip">Aa</span> מפעילה התאמת רישיות מדויקת.</td>
+                <td><button type="button" class="try-btn" data-try-pattern="IMG" data-try-regex="false" data-try-case="true">נסו עם Aa</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="guide-note">
+          <strong>טיפ כיווניות:</strong> תיבת החיפוש מזהה אוטומטית עברית ואנגלית. גם כשמקלידים <span class="code-chip">*.pdf</span> או נתיבים כמו <span class="code-chip">C:\Docs</span>, התצוגה נשארת תקינה ולא מתהפכת.
+        </div>
+      </section>
+
+      <!-- Wildcards -->
+      <section id="wildcards" class="guide-block">
+        <h2>2. חיפוש עם תווים כלליים (Wildcards)</h2>
+        <p>כאשר מצב <span class="code-chip">.*</span> כבוי, בזק מפענחת אוטומטית את התווים הכלליים <span class="code-chip">*</span> ו־<span class="code-chip">?</span>. חשוב לשים לב לכלל אחד מהותי: <strong>ברגע שמופיע <span class="code-chip">*</span> או <span class="code-chip">?</span> במילה מסוימת, ההתאמה לאותה מילה חלה על שם הקובץ כולו</strong> (ולא כחיפוש חלקי "מכיל").</p>
+
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>תו / תבנית</th>
+                <th>משמעות מדויקת</th>
+                <th>דוגמה</th>
+                <th>בדיקה</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="code-chip">*</span></td>
+                <td>מייצג <strong>אפס או יותר</strong> תווים כלשהם. כוכבית לבד מציגה את כל הפריטים.</td>
+                <td><button type="button" class="copy-pattern" data-copy="*.pdf">*.pdf</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="*.pdf" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><span class="code-chip">?</span></td>
+                <td>מייצג <strong>תו בודד אחד בדיוק</strong> (כל אות, ספרה או סימן).</td>
+                <td><button type="button" class="copy-pattern" data-copy="דוח_שנתי_202?.pdf">דוח_שנתי_202?.pdf</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="דוח_שנתי_202?.pdf" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><span class="code-chip">*.*</span></td>
+                <td>במנוע של בזק: מתאים לכל פריט ששמו <strong>מכיל נקודה</strong> (<span class="code-chip">.</span>) — כלומר בעל סיומת, ולא תיקייה/קובץ ללא נקודה כמו <span class="code-chip">README</span>.</td>
+                <td><button type="button" class="copy-pattern" data-copy="*.*">*.*</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="*.*" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><span class="code-chip">טקסט*</span></td>
+                <td><strong>תחילית:</strong> שמות שמתחילים בדיוק ב־"טקסט".</td>
+                <td><button type="button" class="copy-pattern" data-copy="דוח*">דוח*</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="דוח*" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><span class="code-chip">*טקסט</span></td>
+                <td><strong>סיומת:</strong> שמות שמסתיימים בדיוק ב־"טקסט".</td>
+                <td><button type="button" class="copy-pattern" data-copy="*2026.rar">*2026.rar</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="*2026.rar" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><span class="code-chip">*טקסט*</span></td>
+                <td><strong>מכיל:</strong> זהה להקלדת "טקסט" בלבד.</td>
+                <td><button type="button" class="copy-pattern" data-copy="*_2026_*">*_2026_*</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="*_2026_*" data-try-regex="false">נסו</button></td>
+              </tr>
+              <tr>
+                <td><span class="code-chip">א*ב*ג</span></td>
+                <td><strong>תבנית Glob חופשית:</strong> כל שילוב של כוכביות וסימני שאלה ברצף.</td>
+                <td><button type="button" class="copy-pattern" data-copy="*_202?.jp*">*_202?.jp*</button></td>
+                <td><button type="button" class="try-btn" data-try-pattern="*_202?.jp*" data-try-regex="false">נסו</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Regex -->
+      <section id="regex" class="guide-block">
+        <h2>3. ביטויים רגולריים (Regex) — כל הכללים</h2>
+        <p>לחיצה על כפתור <span class="code-chip">.*</span> ליד שדה <strong>שם קובץ</strong> או <strong>תיקייה / נתיב</strong> מעבירה את השדה למצב ביטוי רגולרי מלא (מנוע <span class="ltr mono">.NET Regex</span>). ברירת המחדל אינה תלוית רישיות (<span class="code-chip">IgnoreCase</span>) אלא אם לחצתם על <span class="code-chip">Aa</span>, וקיימת הגנת זמן ריצה אוטומטית של <span class="ltr mono">250ms</span> למניעת תקיעת ממשק על ביטויים כבדים.</p>
+
+        <div class="guide-note">
+          <strong>חשוב לזכור ב־Regex:</strong> התאמת Regex מתבצעת כברירת מחדל על <strong>כל חלק בשם</strong> (כמו "מכיל") — כדי לעגן להתחלה או לסוף השתמשו ב־<span class="code-chip">^</span> ו־<span class="code-chip">$</span>. בנוסף, הנקודה <span class="code-chip">.</span> פירושה "כל תו", ולכן עבור נקודה אמיתית של סיומת כותבים <span class="code-chip">\.</span>.
+        </div>
+
+        <h3>א. תווים בסיסיים ומחלקות תווים</h3>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>סימון</th><th>משמעות</th><th>דוגמה</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="code-chip">.</span></td><td>כל תו בודד (מלבד ירידת שורה)</td><td><span class="code-chip">a.b</span> יתאים ל־<span class="ltr mono">a_b</span>, <span class="ltr mono">a1b</span></td></tr>
+              <tr><td><span class="code-chip">\d</span> / <span class="code-chip">\D</span></td><td>ספרה (<span class="ltr mono">0-9</span>) / כל תו שאינו ספרה</td><td><span class="code-chip">\d{4}</span> (שנה בת 4 ספרות)</td></tr>
+              <tr><td><span class="code-chip">\w</span> / <span class="code-chip">\W</span></td><td>תו מילה (אותיות כולל עברית, ספרות וקו תחתון) / ההיפך</td><td><span class="code-chip">\w+\.pdf$</span></td></tr>
+              <tr><td><span class="code-chip">\s</span> / <span class="code-chip">\S</span></td><td>רווח או טאב / כל תו שאינו רווח</td><td><span class="code-chip">דוח\s+2026</span></td></tr>
+              <tr><td><span class="code-chip">[abc]</span></td><td>אחד מהתווים שבתוך הסוגריים</td><td><span class="code-chip">202[456]</span></td></tr>
+              <tr><td><span class="code-chip">[a-z]</span> / <span class="code-chip">[0-9]</span> / <span class="code-chip">[א-ת]</span></td><td>טווח תווים (באנגלית, ספרות או עברית)</td><td><span class="code-chip">^[א-ת]+</span> (מתחיל בעברית)</td></tr>
+              <tr><td><span class="code-chip">[^abc]</span></td><td>כל תו <strong>שאינו</strong> ברשימה</td><td><span class="code-chip">[^0-9]+\.txt$</span></td></tr>
+              <tr><td><span class="code-chip">\</span></td><td>בריחה (Escape) לשימוש בתו שמור כתו רגיל: <span class="code-chip">. * + ? ^ $ ( ) [ ] { } | \</span></td><td><span class="code-chip">\.pdf$</span>, <span class="code-chip">\(1\)</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>ב. כמתים (Quantifiers) — כמה פעמים</h3>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>סימון</th><th>משמעות</th><th>דוגמה</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="code-chip">*</span></td><td>0 פעמים או יותר (חמדני — כמה שיותר)</td><td><span class="code-chip">backup.*zip</span></td></tr>
+              <tr><td><span class="code-chip">+</span></td><td>פעם אחת או יותר</td><td><span class="code-chip">\d+</span> (לפחות ספרה אחת)</td></tr>
+              <tr><td><span class="code-chip">?</span></td><td>0 או 1 פעם (אופציונלי)</td><td><span class="code-chip">jpe?g$</span> (יתאים ל־<span class="ltr mono">jpg</span> ו־<span class="ltr mono">jpeg</span>)</td></tr>
+              <tr><td><span class="code-chip">{n}</span></td><td>בדיוק <span class="ltr mono">n</span> פעמים</td><td><span class="code-chip">\d{4}</span> (4 ספרות בדיוק)</td></tr>
+              <tr><td><span class="code-chip">{n,}</span></td><td><span class="ltr mono">n</span> פעמים או יותר</td><td><span class="code-chip">\d{3,}</span> (3 ספרות לפחות)</td></tr>
+              <tr><td><span class="code-chip">{n,m}</span></td><td>בין <span class="ltr mono">n</span> ל־<span class="ltr mono">m</span> פעמים</td><td><span class="code-chip">\d{2,4}</span></td></tr>
+              <tr><td><span class="code-chip">*?</span> / <span class="code-chip">+?</span> / <span class="code-chip">??</span></td><td>כמת עצל (Lazy) — תופס כמה שפחות תווים עד ההתאמה הבאה</td><td><span class="code-chip">^.+?\.</span> (עד הנקודה הראשונה)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>ג. עוגנים וגבולות (Anchors)</h3>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>סימון</th><th>משמעות</th><th>דוגמה</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="code-chip">^</span></td><td>תחילת שם הקובץ (או הנתיב)</td><td><span class="code-chip">^דוח</span> (מתחיל ב"דוח")</td></tr>
+              <tr><td><span class="code-chip">$</span></td><td>סוף שם הקובץ (או הנתיב)</td><td><span class="code-chip">\.pdf$</span> (מסתיים ב־<span class="ltr mono">.pdf</span>)</td></tr>
+              <tr><td><span class="code-chip">\b</span></td><td>גבול מילה (בין תו מילה ללא־מילה)</td><td><span class="code-chip">\b2026\b</span> (יתאים ל־<span class="ltr mono">file_2026</span>? הערה: <span class="ltr mono">_</span> נחשב <span class="code-chip">\w</span>!)</td></tr>
+              <tr><td><span class="code-chip">\B</span></td><td>לא בגבול מילה</td><td><span class="code-chip">\B26\B</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>ד. חלופות, קבוצות ותנאים מתקדמים</h3>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>סימון</th><th>משמעות</th><th>דוגמה</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="code-chip">A|B</span></td><td><strong>או (OR):</strong> מתאים ל־A או ל־B</td><td><span class="code-chip">\.jpg$|\.png$</span></td></tr>
+              <tr><td><span class="code-chip">(...)</span></td><td>קיבוץ תנאים (ושמירת קבוצה ל־Backreference כמו <span class="code-chip">\1</span>)</td><td><span class="code-chip">\.(jpg|png|webp)$</span></td></tr>
+              <tr><td><span class="code-chip">(?:...)</span></td><td>קבוצה ללא לכידה (קלה ומהירה יותר)</td><td><span class="code-chip">(?:archive|backup)_\d{4}</span></td></tr>
+              <tr><td><span class="code-chip">(?=...)</span></td><td><strong>Lookahead חיובי:</strong> חייב להופיע בהמשך</td><td><span class="code-chip">^(?=.*חשבונית)(?=.*2026)</span> (שתי מילים בכל סדר!)</td></tr>
+              <tr><td><span class="code-chip">(?!...)</span></td><td><strong>Lookahead שלילי:</strong> אסור שיופיע בהמשך</td><td><span class="code-chip">^(?!.*2025).*\.pdf$</span> (PDF בלי 2025)</td></tr>
+              <tr><td><span class="code-chip">(?&lt;=...)</span> / <span class="code-chip">(?&lt;!...)</span></td><td><strong>Lookbehind חיובי / שלילי:</strong> מה שחייב או אסור להופיע לפני</td><td><span class="code-chip">(?&lt;!temp)\.zip$</span></td></tr>
+              <tr><td><span class="code-chip">(?-i:...)</span> / <span class="code-chip">(?i:...)</span></td><td>שינוי מקומי של תלות ברישיות רק בתוך חלק מהביטוי</td><td><span class="code-chip">(?-i:IMG)_\d+</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Paths & Filters -->
+      <section id="paths-filters" class="guide-block">
+        <h2>4. סינון לפי תיקייה, גודל וקטגוריה</h2>
+        <p>בנוסף לשם הקובץ, ניתן לשלב במקביל סינונים מהירים בלי שום פגיעה בביצועים:</p>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>סינון</th><th>איך זה עובד בפועל בבזק</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>תיקייה / נתיב</strong></td>
+                <td>תומך בטקסט חופשי, ריבוי מילים, <span class="code-chip">*</span> / <span class="code-chip">?</span>, <span class="code-chip">.*</span> (Regex) ו־<span class="code-chip">Aa</span>. אפשר גם לבחור תיקייה בכפתור <span class="code-chip">...</span>.</td>
+              </tr>
+              <tr>
+                <td><strong>כולל תת־תיקיות</strong></td>
+                <td>כאשר המתג <strong>כבוי</strong> ומזינים נתיב מלא (כגון <span class="code-chip">C:\BazaqDemo</span>), התוצאות מציגות רק פריטים שנמצאים <strong>ישירות</strong> באותה תיקייה.</td>
+              </tr>
+              <tr>
+                <td><strong>סינון לפי גודל</strong></td>
+                <td>בחירה בין <span class="ltr mono">גדול מ־</span>, <span class="ltr mono">קטן מ־</span> או <span class="ltr mono">בערך</span> ביחידות <span class="code-chip">B / KB / MB / GB</span>. במצב <strong>בערך</strong> הטווח הוא <strong>±15%</strong> (ומינימום ±4 KB).</td>
+              </tr>
+              <tr>
+                <td><strong>הסתר מוסתרים</strong></td>
+                <td>מתעלם מקבצים ותיקיות שמוגדרים כ־<span class="code-chip">Hidden</span> ב־Windows.</td>
+              </tr>
+              <tr>
+                <td><strong>החרגת תיקיות</strong></td>
+                <td>בהגדרות ניתן להגדיר רשימת תיקיות מוחרגות (ואף להשבית כל כלל בנפרד או להשהות הכל זמנית).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>קטגוריות קבצים מובנות</h3>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>קטגוריה</th><th>סיומות כלולות</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>מסמכים</strong></td><td class="ltr mono">.pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .rtf, .csv, .md, .odt, .ods</td></tr>
+              <tr><td><strong>תמונות</strong></td><td class="ltr mono">.jpg, .jpeg, .png, .gif, .bmp, .webp, .svg, .ico, .tif, .tiff, .heic, .raw</td></tr>
+              <tr><td><strong>אודיו</strong></td><td class="ltr mono">.mp3, .wav, .flac, .aac, .ogg, .wma, .m4a, .opus</td></tr>
+              <tr><td><strong>וידאו</strong></td><td class="ltr mono">.mp4, .mkv, .avi, .mov, .wmv, .flv, .webm, .m4v, .mpeg, .mpg</td></tr>
+              <tr><td><strong>ארכיונים</strong></td><td class="ltr mono">.zip, .rar, .7z, .tar, .gz, .xz, .iso, .cab</td></tr>
+              <tr><td><strong>תוכנות</strong></td><td class="ltr mono">.exe, .msi, .bat, .cmd, .ps1, .msix, .appx</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Ready recipes -->
+      <section id="recipes" class="guide-block">
+        <h2>5. מתכוני חיפוש מוכנים</h2>
+        <p>לחצו על התבנית כדי להעתיק ללוח, או על "נסו" כדי לבדוק אותה למעלה בבודק החי.</p>
+        <div class="recipe-grid">
+          <div class="recipe-card">
+            <div class="recipe-top">
+              <button type="button" class="copy-pattern" data-copy=".*\.(jpg|png|svg)$">\.(jpg|png|svg)$</button>
+              <button type="button" class="try-btn" data-try-pattern="\.(jpg|png|svg)$" data-try-regex="true">נסו ב־Regex</button>
+            </div>
+            <div class="recipe-desc">מציאת כל קובצי התמונה הנפוצים (JPG, PNG או SVG).</div>
+          </div>
+
+          <div class="recipe-card">
+            <div class="recipe-top">
+              <button type="button" class="copy-pattern" data-copy="^(?!.*2025).*\.pdf$">^(?!.*2025).*\.pdf$</button>
+              <button type="button" class="try-btn" data-try-pattern="^(?!.*2025).*\.pdf$" data-try-regex="true">נסו ב־Regex</button>
+            </div>
+            <div class="recipe-desc">כל קובצי ה־PDF שאינם מכילים את השנה 2025.</div>
+          </div>
+
+          <div class="recipe-card">
+            <div class="recipe-top">
+              <button type="button" class="copy-pattern" data-copy="^(archive|backup)_202[56]">^(archive|backup)_202[56]</button>
+              <button type="button" class="try-btn" data-try-pattern="^(archive|backup)_202[56]" data-try-regex="true">נסו ב־Regex</button>
+            </div>
+            <div class="recipe-desc">גיבויים שמתחילים ב־<span class="ltr mono">archive_</span> או <span class="ltr mono">backup_</span> לשנים 2025–2026.</div>
+          </div>
+
+          <div class="recipe-card">
+            <div class="recipe-top">
+              <button type="button" class="copy-pattern" data-copy="^[^.]+$">^[^.]+$</button>
+              <button type="button" class="try-btn" data-try-pattern="^[^.]+$" data-try-regex="true">נסו ב־Regex</button>
+            </div>
+            <div class="recipe-desc">קבצים או תיקיות ללא נקודה (ללא סיומת), כמו <span class="ltr mono">README</span>.</div>
+          </div>
+
+          <div class="recipe-card">
+            <div class="recipe-top">
+              <button type="button" class="copy-pattern" data-copy="דוח 2026 *.pdf">דוח 2026 *.pdf</button>
+              <button type="button" class="try-btn" data-try-pattern="דוח 2026 *.pdf" data-try-regex="false">נסו</button>
+            </div>
+            <div class="recipe-desc">שילוב מהיר ללא Regex: מכיל "דוח", מכיל "2026" ומסתיים ב־PDF.</div>
+          </div>
+
+          <div class="recipe-card">
+            <div class="recipe-top">
+              <button type="button" class="copy-pattern" data-copy="\d{4}">\d{4}</button>
+              <button type="button" class="try-btn" data-try-pattern="\d{4}" data-try-regex="true">נסו ב־Regex</button>
+            </div>
+            <div class="recipe-desc">כל קובץ ששמו כולל רצף של 4 ספרות (למשל שנת יצירה או מספר סידורי).</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Shortcuts -->
+      <section id="shortcuts" class="guide-block">
+        <h2>6. קיצורי מקלדת שימושיים</h2>
+        <div class="table-wrap">
+          <table class="clean-table">
+            <thead>
+              <tr><th>קיצור</th><th>פעולה</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="code-chip">Ctrl + ~</span></td><td>פתיחה / הקפצת חלון החיפוש מכל מקום ב־Windows (ניתן לשינוי בהגדרות)</td></tr>
+              <tr><td><span class="code-chip">F1</span></td><td>פתיחת חלון העזרה המהירה לחיפוש מתוך התוכנה</td></tr>
+              <tr><td><span class="code-chip">Esc</span></td><td>ניקוי שדות החיפוש (או סגירת החלון למגש בהתאם להגדרה)</td></tr>
+              <tr><td><span class="code-chip">↓</span></td><td>מעבר מהיר משדה החיפוש אל התוצאה הראשונה ברשימה</td></tr>
+              <tr><td><span class="code-chip">F2</span></td><td>שינוי שם לפריט המסומן</td></tr>
+              <tr><td><span class="code-chip">Del</span> / <span class="code-chip">Shift + Del</span></td><td>מחיקה לסל המיחזור / מחיקה לצמיתות</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© 2026 Tzadikvtovlo · בזק (Bazaq)</div>
+      <div class="footer-links">
+        <a href="index.html">דף הבית</a>
+        <a href="index.html#download">הורדה</a>
+        <a href="https://github.com/Tzadikvtovlo/Bazaq/releases" target="_blank" rel="noopener">שחרורים ב־GitHub</a>
+        <a href="https://github.com/Tzadikvtovlo/Bazaq/issues" target="_blank" rel="noopener">דיווח על באג</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="assets/app.js"></script>
+</body>
+</html>
