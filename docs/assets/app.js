@@ -1,40 +1,42 @@
 (function () {
   const REPO = "Tzadikvtovlo/Bazaq";
   const FALLBACK_RELEASE = {
-    tag_name: "v1.4.6",
-    published_at: "2026-12-19T21:49:00Z",
-    html_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/tag/v1.4.6",
-    body: "גרסה v1.4.6 — סגירה מיידית (הסתרת חלון והסרת אייקון מהמגש מיד, שמירת מטמון במקביל רק לכוננים שהשתנו וסגירת מאזינים במקביל), אייקונים חדים בתצוגת קוביות, וכפתורי אייקון נקיים למצב בהיר/כהה/מערכת ולמצב קומפקטי.",
+    tag_name: "v1.4.7",
+    published_at: "2026-12-19T23:10:00Z",
+    html_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/tag/v1.4.7",
+    body: "גרסה v1.4.7 — נוספה הורדת ברירת מחדל קלה שמאפשרת לבחור בין התקנה קבועה במחשב לבין יצירת קובץ נייד (בלי לכלול את .NET 10), יחד עם כל השיפורים האחרונים: סגירה מיידית, אייקונים חדים בתצוגת קוביות, וכפתורי אייקון נקיים למצב בהיר/כהה/מערכת.",
     assets: [
       {
-        name: "Bazaq-v1.4.6-Full-Setup.exe",
+        name: "Bazaq-v1.4.7-Setup.exe",
+        size: 2262000,
+        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Setup.exe"
+      },
+      {
+        name: "Bazaq-v1.4.7-Full-Setup.exe",
         size: 62288284,
-        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.6/Bazaq-v1.4.6-Full-Setup.exe"
+        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Full-Setup.exe"
       },
       {
-        name: "Bazaq-v1.4.6-Portable.exe",
+        name: "Bazaq-v1.4.7-Portable.exe",
         size: 512149,
-        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.6/Bazaq-v1.4.6-Portable.exe"
-      },
-      {
-        name: "Bazaq-v1.4.6-Setup-Lite.exe",
-        size: 2261823,
-        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.6/Bazaq-v1.4.6-Setup-Lite.exe"
+        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Portable.exe"
       },
       {
         name: "windowsdesktop-runtime-10.0-win-x64.exe",
         size: 60025416,
-        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.6/windowsdesktop-runtime-10.0-win-x64.exe"
+        browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/windowsdesktop-runtime-10.0-win-x64.exe"
       }
     ]
   };
 
-  // Theme handling
-  const THEME_KEY = "bazaq_site_theme";
-  function getPreferredTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "light" || saved === "dark") return saved;
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  // Theme (default to Obsidian Dark for maximum polish, user can toggle freely)
+  const THEME_KEY = "bazaq_site_theme_v2";
+  function getInitialTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch (_) {}
+    return "dark";
   }
 
   function applyTheme(theme) {
@@ -46,12 +48,12 @@
         sun.style.display = theme === "dark" ? "block" : "none";
         moon.style.display = theme === "dark" ? "none" : "block";
       }
-      btn.setAttribute("aria-label", theme === "dark" ? "מעבר למצב בהיר" : "מעבר למצב כהה");
-      btn.setAttribute("title", theme === "dark" ? "מעבר למצב בהיר" : "מעבר למצב כהה");
+      btn.setAttribute("aria-label", theme === "dark" ? "מעבר לתצוגה בהירה" : "מעבר לתצוגה כהה");
+      btn.setAttribute("title", theme === "dark" ? "מעבר לתצוגה בהירה" : "מעבר לתצוגה כהה");
     });
   }
 
-  applyTheme(getPreferredTheme());
+  applyTheme(getInitialTheme());
 
   document.addEventListener("DOMContentLoaded", () => {
     applyTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
@@ -59,34 +61,71 @@
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
-        localStorage.setItem(THEME_KEY, next);
+        try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
         applyTheme(next);
       });
     });
 
-    // Showcase switcher on index.html
+    // Showcase switcher (default dark tiles in dark theme, light list in light theme)
     const segBtns = document.querySelectorAll("[data-showcase]");
     const imgs = document.querySelectorAll(".showcase-img");
     const captionEl = document.getElementById("showcase-caption");
     const captions = {
-      list_light: "תצוגת רשימה במצב בהיר — מיון מיידי לפי שם, תיקייה, גודל, תאריך שינוי וסוג",
-      tiles_light: "תצוגת קוביות במצב בהיר — אייקוני מערכת חדים וסידור נקי",
-      tiles_dark: "תצוגת קוביות במצב כהה — התאמה מלאה למערכת ההפעלה או החלפה בלחיצה"
+      list_light: "תצוגת רשימה במצב בהיר — מיון בלחיצה לפי שם, תיקייה, גודל, תאריך או סוג",
+      tiles_light: "תצוגת קוביות במצב בהיר — אייקונים חדים וגדולים שמקלים לזהות כל קובץ",
+      tiles_dark: "תצוגת קוביות במצב כהה — נוח לעיניים, מותאם אוטומטית למצב המערכת"
     };
+
+    function setShowcase(target) {
+      segBtns.forEach((b) => b.classList.toggle("active", b.getAttribute("data-showcase") === target));
+      imgs.forEach((img) => img.classList.toggle("active", img.getAttribute("data-view") === target));
+      if (captionEl && captions[target]) captionEl.textContent = captions[target];
+    }
 
     if (segBtns.length) {
       segBtns.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const target = btn.getAttribute("data-showcase");
-          segBtns.forEach((b) => b.classList.toggle("active", b === btn));
-          imgs.forEach((img) => img.classList.toggle("active", img.getAttribute("data-view") === target));
-          if (captionEl && captions[target]) captionEl.textContent = captions[target];
-        });
+        btn.addEventListener("click", () => setShowcase(btn.getAttribute("data-showcase")));
       });
+      setShowcase(document.documentElement.classList.contains("dark") ? "tiles_dark" : "list_light");
     }
 
-    // Populate release data (fallback first so zero delay, then live GitHub API)
-    if (document.getElementById("dl-full-btn")) {
+    // Subtle scroll-linked perspective flatten on hero product frame
+    const frame = document.getElementById("showcase-frame");
+    const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (frame && !prefersReduced) {
+      const updateTilt = () => {
+        const y = Math.min(window.scrollY || 0, 520);
+        const p = 1 - y / 520;
+        const tilt = (p * 5.5).toFixed(2);
+        const scale = (0.975 + (1 - p) * 0.025).toFixed(4);
+        frame.style.setProperty("--stage-tilt", `${tilt}deg`);
+        frame.style.setProperty("--stage-scale", `${scale}`);
+      };
+      updateTilt();
+      window.addEventListener("scroll", updateTilt, { passive: true });
+    }
+
+    // Gentle scroll reveal
+    const reveals = document.querySelectorAll(".reveal");
+    if (reveals.length && !prefersReduced && "IntersectionObserver" in window) {
+      const revObs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("in-view");
+              revObs.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.08, rootMargin: "0px 0px -40px 0px" }
+      );
+      reveals.forEach((el) => revObs.observe(el));
+    } else {
+      reveals.forEach((el) => el.classList.add("in-view"));
+    }
+
+    // Live release loader from GitHub Releases API (auto-updates on every new release)
+    if (document.getElementById("dl-default-btn")) {
       renderRelease(FALLBACK_RELEASE);
       fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" }
@@ -100,7 +139,7 @@
         .catch(() => {});
     }
 
-    // Copy helper & toast
+    // Copy & toast helper
     const toast = document.getElementById("toast");
     let toastTimer = null;
     function showToast(msg) {
@@ -108,7 +147,7 @@
       toast.textContent = msg;
       toast.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1900);
     }
 
     document.querySelectorAll("[data-copy]").forEach((el) => {
@@ -119,8 +158,8 @@
       });
     });
 
-    // Interactive pattern tester on guide.html
-    initPatternTester(showToast);
+    // Live search sandbox (works on both index.html and guide.html!)
+    initSearchSandbox(showToast);
 
     // Active TOC highlight on guide.html
     const tocLinks = document.querySelectorAll(".toc-link");
@@ -143,7 +182,7 @@
 
   function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return "";
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
@@ -165,39 +204,38 @@
   }
 
   function renderRelease(rel) {
-    const ver = rel.tag_name || "v1.4.6";
+    const ver = rel.tag_name || "v1.4.7";
     const dateStr = formatDateHe(rel.published_at);
     const assets = rel.assets || [];
-    const find = (re) => assets.find((a) => re.test(a.name));
 
-    const full = find(/Full-Setup\.exe$/i);
-    const portable = find(/Portable\.exe$/i);
-    const lite = find(/Setup-Lite\.exe$/i);
-    const runtime = find(/windowsdesktop-runtime.*\.exe$/i);
+    // Default download: Lite Choice Setup (Bazaq-vX.Y.Z-Setup.exe), fallback to Setup-Lite if missing on older tags
+    const choiceSetup = assets.find((a) => /-Setup\.exe$/i.test(a.name)) || assets.find((a) => /-Setup-Lite\.exe$/i.test(a.name));
+    const full = assets.find((a) => /-Full-Setup\.exe$/i.test(a.name));
+    const portable = assets.find((a) => /-Portable\.exe$/i.test(a.name));
+    const runtime = assets.find((a) => /windowsdesktop-runtime.*\.exe$/i.test(a.name));
 
     setText("hero-version", `גרסה ${ver}`);
     setText("hero-date", dateStr ? `עודכן ${dateStr}` : "");
-    setText("dl-version-label", `הגרסה העדכנית: ${ver}`);
+    setText("dl-version-label", `גרסה עדכנית: ${ver}`);
     setLink("release-page-link", rel.html_url);
     setLink("hero-release-link", rel.html_url);
 
+    if (choiceSetup) {
+      setLink("dl-default-btn", choiceSetup.browser_download_url);
+      setLink("hero-dl-btn", choiceSetup.browser_download_url);
+      setText("dl-default-size", formatBytes(choiceSetup.size));
+      setText("dl-default-file", choiceSetup.name);
+      setText("hero-size", formatBytes(choiceSetup.size));
+    }
     if (full) {
       setLink("dl-full-btn", full.browser_download_url);
-      setLink("hero-dl-btn", full.browser_download_url);
-      setLink("nav-dl-btn", "#download");
       setText("dl-full-size", formatBytes(full.size));
       setText("dl-full-file", full.name);
-      setText("hero-size", formatBytes(full.size));
     }
     if (portable) {
       setLink("dl-portable-btn", portable.browser_download_url);
       setText("dl-portable-size", formatBytes(portable.size));
       setText("dl-portable-file", portable.name);
-    }
-    if (lite) {
-      setLink("dl-lite-btn", lite.browser_download_url);
-      setText("dl-lite-size", formatBytes(lite.size));
-      setText("dl-lite-file", lite.name);
     }
     if (runtime) {
       setLink("dl-runtime-btn", runtime.browser_download_url);
@@ -215,7 +253,7 @@
     }
   }
 
-  // Exact mirror of Bazaq's SearchEngine.cs pattern matcher
+  // Exact match logic mirroring Bazaq's SearchEngine.cs
   function matchGlob(text, pat, caseSensitive) {
     let ti = 0, pi = 0, starIdx = -1, matchIdx = 0;
     const eq = (a, b) => (caseSensitive ? a === b : a.toLowerCase() === b.toLowerCase());
@@ -246,7 +284,7 @@
     return matchGlob(input, rawToken, caseSensitive);
   }
 
-  function initPatternTester(showToast) {
+  function initSearchSandbox(showToast) {
     const input = document.getElementById("tester-input");
     const regexBtn = document.getElementById("tester-regex");
     const caseBtn = document.getElementById("tester-case");
@@ -270,7 +308,7 @@
       { name: "archive_2025.zip", ext: "ZIP" },
       { name: "backup_2026.rar", ext: "RAR" },
       { name: "config.json", ext: "JSON" },
-      { name: "README", ext: "— " }
+      { name: "README", ext: "—" }
     ];
 
     let useRegex = false;
@@ -285,49 +323,41 @@
         try {
           regex = new RegExp(q, caseSens ? "" : "i");
         } catch (err) {
-          statusEl.textContent = `ביטוי רגולרי לא תקין: ${err.message}`;
+          statusEl.textContent = "הביטוי לא תקין — בדקו שסגרתם סוגריים ושהתחביר נכון.";
           statusEl.classList.add("error");
           listEl.innerHTML = samples
-            .map((s) => `<div class="tester-item dim"><span class="ltr">${escapeHtml(s.name)}</span><span class="tester-item-ext">${s.ext}</span></div>`)
+            .map((s) => `<div class="demo-item dim"><span class="ltr">${escapeHtml(s.name)}</span><span class="demo-ext">${s.ext}</span></div>`)
             .join("");
           return;
         }
       }
 
-      const tokens = !useRegex
-        ? q.split(" ").map((t) => t.trim()).filter(Boolean)
-        : [];
-
+      const tokens = !useRegex ? q.split(" ").map((t) => t.trim()).filter(Boolean) : [];
       let hits = 0;
-      const html = samples
+      listEl.innerHTML = samples
         .map((s) => {
           let ok = true;
-          if (q.trim().length === 0) {
-            ok = true;
-          } else if (useRegex) {
-            ok = regex.test(s.name);
-          } else {
-            ok = tokens.every((tok) => matchToken(s.name, tok, caseSens));
+          if (q.trim().length > 0) {
+            ok = useRegex ? regex.test(s.name) : tokens.every((tok) => matchToken(s.name, tok, caseSens));
           }
           if (ok) hits++;
           const cls = q.trim().length === 0 ? "" : ok ? "matched" : "dim";
-          return `<div class="tester-item ${cls}"><span class="ltr">${escapeHtml(s.name)}</span><span class="tester-item-ext">${s.ext}</span></div>`;
+          return `<div class="demo-item ${cls}"><span class="ltr">${escapeHtml(s.name)}</span><span class="demo-ext">${s.ext}</span></div>`;
         })
         .join("");
 
-      listEl.innerHTML = html;
       statusEl.textContent = q.trim().length === 0
-        ? `הקלידו תבנית כדי לבדוק התאמה על ${samples.length} קובצי דוגמה.`
-        : `נמצאו ${hits} מתוך ${samples.length} קבצים (${useRegex ? "מצב Regex .*" : "מצב תווים כלליים"} · ${caseSens ? "תלוי רישיות Aa" : "לא תלוי רישיות"})`;
+        ? `נסו להקליד מילה או לבחור דוגמה למעלה (${samples.length} קבצים לדוגמה).`
+        : `נמצאו ${hits} מתוך ${samples.length} קבצים${useRegex ? " · מצב מתקדם (Regex)" : ""}${caseSens ? " · התחשבות באותיות גדולות/קטנות" : ""}`;
     }
 
-    regexBtn.addEventListener("click", () => {
+    regexBtn?.addEventListener("click", () => {
       useRegex = !useRegex;
       regexBtn.classList.toggle("active", useRegex);
       run();
     });
 
-    caseBtn.addEventListener("click", () => {
+    caseBtn?.addEventListener("click", () => {
       caseSens = !caseSens;
       caseBtn.classList.toggle("active", caseSens);
       run();
@@ -338,17 +368,17 @@
     document.querySelectorAll("[data-try-pattern]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const pat = btn.getAttribute("data-try-pattern") || "";
-        const isRx = btn.getAttribute("data-try-regex") === "true";
-        const isCs = btn.getAttribute("data-try-case") === "true";
-        useRegex = isRx;
-        caseSens = isCs;
-        regexBtn.classList.toggle("active", useRegex);
-        caseBtn.classList.toggle("active", caseSens);
+        useRegex = btn.getAttribute("data-try-regex") === "true";
+        caseSens = btn.getAttribute("data-try-case") === "true";
+        regexBtn?.classList.toggle("active", useRegex);
+        caseBtn?.classList.toggle("active", caseSens);
         input.value = pat;
         run();
-        input.scrollIntoView({ behavior: "smooth", block: "center" });
-        input.focus({ preventScroll: true });
-        showToast("התבנית נטענה לאזור הבדיקה");
+        if (btn.getAttribute("data-no-scroll") !== "true") {
+          input.scrollIntoView({ behavior: "smooth", block: "center" });
+          input.focus({ preventScroll: true });
+          showToast("הדוגמה נטענה לבדיקה");
+        }
       });
     });
 
