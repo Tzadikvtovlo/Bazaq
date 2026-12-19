@@ -15,17 +15,19 @@ namespace Bazaq.Helpers;
 public static class ShellIconHelper
 {
     private static readonly ConcurrentDictionary<string, ImageSource?> SmallCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, ImageSource?> LargeCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<(string Key, int TargetPx), ImageSource?> LargeCache = new();
     private static readonly ConcurrentDictionary<int, ImageSource?> SmallByIconIndex = new();
-    private static readonly ConcurrentDictionary<int, ImageSource?> LargeByIconIndex = new();
+    private static readonly ConcurrentDictionary<int, BitmapSource?> LargeRawByIconIndex = new();
+    private static readonly ConcurrentDictionary<long, ImageSource?> LargeBakedByIconAndPx = new();
+    private static readonly ConcurrentDictionary<string, int> KeyToIconIndex = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, Task<ImageSource?>> PendingSmall = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, Task<ImageSource?>> PendingLarge = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<(string Key, int TargetPx), Task<ImageSource?>> PendingLarge = new();
     private static readonly SemaphoreSlim ExtractGate = new(4, 4);
+    private static readonly SemaphoreSlim PrefetchGate = new(2, 2);
 
     private static volatile ImageSource? _genericSmallFile;
     private static volatile ImageSource? _genericSmallDir;
-    private static volatile ImageSource? _genericLargeFile;
-    private static volatile ImageSource? _genericLargeDir;
+    private static long _prefetchGeneration;
     private static int _prewarmStarted;
 
     private static readonly string[] CommonExtensions =
@@ -48,119 +50,220 @@ public static class ShellIconHelper
     }
 
     public static ImageSource? GetIcon(string fileName, bool isDirectory) =>
-        GetIconInternal(fileName, isDirectory, large: false);
+        GetSmallIconInternal(fileName, isDirectory);
 
-    public static ImageSource? GetLargeIcon(string fileName, bool isDirectory) =>
-        GetIconInternal(fileName, isDirectory, large: true);
-
-    public static bool TryGetCachedIconByKey(string key, bool large, out ImageSource? icon)
+    public static ImageSource? GetLargeIcon(string fileName, bool isDirectory, int targetPx = 48)
     {
-        var cache = large ? LargeCache : SmallCache;
-        return cache.TryGetValue(key, out icon);
+        targetPx = NormalizeTargetPx(targetPx);
+        string key = GetIconKey(fileName, isDirectory);
+        if (TryGetCachedLargeIconByKey(key, targetPx, out ImageSource? cached))
+            return cached;
+        ImageSource? extracted = ExtractLargeShellIcon(key, isDirectory, targetPx);
+        LargeCache.TryAdd((key, targetPx), extracted);
+        return extracted;
     }
 
-    public static ImageSource? GetGenericPlaceholder(bool isDirectory, bool large)
+    public static bool TryGetCachedIconByKey(string key, bool large, out ImageSource? icon, int targetPx = 48)
+    {
+        if (!large)
+            return SmallCache.TryGetValue(key, out icon);
+        return TryGetCachedLargeIconByKey(key, targetPx, out icon);
+    }
+
+    public static bool TryGetCachedLargeIconByKey(string key, int targetPx, out ImageSource? icon)
+    {
+        targetPx = NormalizeTargetPx(targetPx);
+        if (LargeCache.TryGetValue((key, targetPx), out icon) && icon is not null)
+            return true;
+
+        if (KeyToIconIndex.TryGetValue(key, out int iIcon))
+        {
+            long packKey = PackIconPx(iIcon, targetPx);
+            if (LargeBakedByIconAndPx.TryGetValue(packKey, out icon) && icon is not null)
+            {
+                LargeCache.TryAdd((key, targetPx), icon);
+                return true;
+            }
+            if (LargeRawByIconIndex.TryGetValue(iIcon, out BitmapSource? raw) && raw is not null)
+            {
+                icon = DownscaleFant(raw, targetPx);
+                LargeBakedByIconAndPx.TryAdd(packKey, icon);
+                LargeCache.TryAdd((key, targetPx), icon);
+                return true;
+            }
+        }
+
+        icon = null;
+        return false;
+    }
+
+    public static ImageSource? GetGenericPlaceholder(bool isDirectory, bool large, int targetPx = 48)
     {
         if (large)
         {
-            if (isDirectory)
-                return _genericLargeDir ??= LargeCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, true));
-            return _genericLargeFile ??= LargeCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, true));
+            targetPx = NormalizeTargetPx(targetPx);
+            string key = isDirectory ? "__DIR__" : "__FILE__";
+            if (TryGetCachedLargeIconByKey(key, targetPx, out ImageSource? cached))
+                return cached;
+            ImageSource? img = ExtractLargeShellIcon(key, isDirectory, targetPx);
+            LargeCache.TryAdd((key, targetPx), img);
+            return img;
         }
         else
         {
             if (isDirectory)
-                return _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, false));
-            return _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, false));
+                return _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractSmallShellIcon("__DIR__", true));
+            return _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractSmallShellIcon("__FILE__", false));
         }
     }
 
-    public static Task<ImageSource?> GetOrLoadIconAsync(string key, bool isDirectory, bool large)
+    public static Task<ImageSource?> GetOrLoadIconAsync(string key, bool isDirectory, bool large, int targetPx = 48)
     {
-        var cache = large ? LargeCache : SmallCache;
-        if (cache.TryGetValue(key, out ImageSource? cached))
+        if (!large)
+        {
+            if (SmallCache.TryGetValue(key, out ImageSource? sc))
+                return Task.FromResult(sc);
+
+            return PendingSmall.GetOrAdd(key, k => Task.Run(async () =>
+            {
+                await ExtractGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (SmallCache.TryGetValue(k, out ImageSource? already))
+                        return already;
+                    ImageSource? extracted = ExtractSmallShellIcon(k, isDirectory);
+                    SmallCache.TryAdd(k, extracted);
+                    return extracted;
+                }
+                finally
+                {
+                    ExtractGate.Release();
+                    PendingSmall.TryRemove(k, out _);
+                }
+            }));
+        }
+
+        targetPx = NormalizeTargetPx(targetPx);
+        if (TryGetCachedLargeIconByKey(key, targetPx, out ImageSource? cached))
             return Task.FromResult(cached);
 
-        var pending = large ? PendingLarge : PendingSmall;
-        return pending.GetOrAdd(key, k => Task.Run(async () =>
+        var cacheKey = (key, targetPx);
+        return PendingLarge.GetOrAdd(cacheKey, ck => Task.Run(async () =>
         {
             await ExtractGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (cache.TryGetValue(k, out ImageSource? already))
+                if (TryGetCachedLargeIconByKey(ck.Key, ck.TargetPx, out ImageSource? already))
                     return already;
-
-                ImageSource? extracted = ExtractShellIcon(k, isDirectory, large);
-                cache.TryAdd(k, extracted);
+                ImageSource? extracted = ExtractLargeShellIcon(ck.Key, isDirectory, ck.TargetPx);
+                LargeCache.TryAdd(ck, extracted);
                 return extracted;
             }
             finally
             {
                 ExtractGate.Release();
-                pending.TryRemove(k, out _);
+                PendingLarge.TryRemove(ck, out _);
             }
         }));
     }
 
-    public static void PrefetchKeys(IReadOnlyList<(string Key, bool IsDirectory)> keys, bool large)
+    public static void PrefetchKeys(IReadOnlyList<(string Key, bool IsDirectory)> keys, bool large, int targetPx = 48)
     {
         if (keys.Count == 0) return;
-        var cache = large ? LargeCache : SmallCache;
-        var list = new List<(string Key, bool IsDirectory)>(keys.Count);
-        for (int i = 0; i < keys.Count; i++)
+
+        long myGen = Interlocked.Increment(ref _prefetchGeneration);
+        targetPx = NormalizeTargetPx(targetPx);
+
+        var list = new List<(string Key, bool IsDirectory)>(Math.Min(24, keys.Count));
+        for (int i = 0; i < keys.Count && list.Count < 24; i++)
         {
             var item = keys[i];
-            if (!cache.ContainsKey(item.Key))
+            bool hit = large
+                ? TryGetCachedLargeIconByKey(item.Key, targetPx, out _)
+                : SmallCache.ContainsKey(item.Key);
+            if (!hit)
                 list.Add(item);
         }
+
         if (list.Count == 0) return;
 
-        _ = Task.Run(() =>
+        _ = Task.Run(async () =>
         {
-            for (int i = 0; i < list.Count; i++)
+            if (Volatile.Read(ref _prefetchGeneration) != myGen)
+                return;
+
+            await PrefetchGate.WaitAsync().ConfigureAwait(false);
+            try
             {
-                var (k, isDir) = list[i];
-                if (!cache.ContainsKey(k))
-                    _ = GetOrLoadIconAsync(k, isDir, large);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (Volatile.Read(ref _prefetchGeneration) != myGen)
+                        return;
+
+                    var (k, isDir) = list[i];
+                    if (large)
+                    {
+                        if (!TryGetCachedLargeIconByKey(k, targetPx, out _))
+                        {
+                            ImageSource? extracted = ExtractLargeShellIcon(k, isDir, targetPx);
+                            LargeCache.TryAdd((k, targetPx), extracted);
+                        }
+                    }
+                    else
+                    {
+                        if (!SmallCache.ContainsKey(k))
+                        {
+                            ImageSource? extracted = ExtractSmallShellIcon(k, isDir);
+                            SmallCache.TryAdd(k, extracted);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                PrefetchGate.Release();
             }
         });
     }
 
-    public static void PrewarmCommonExtensionsAsync()
+    public static void PrewarmCommonExtensionsAsync(int targetPx = 48)
     {
         if (Interlocked.Exchange(ref _prewarmStarted, 1) != 0)
             return;
 
+        targetPx = NormalizeTargetPx(targetPx);
         _ = Task.Run(() =>
         {
             try
             {
-                _genericLargeDir ??= LargeCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, true));
-                _genericLargeFile ??= LargeCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, true));
-                _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractShellIcon("__DIR__", true, false));
-                _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractShellIcon("__FILE__", false, false));
+                GetGenericPlaceholder(true, true, targetPx);
+                GetGenericPlaceholder(false, true, targetPx);
+                _genericSmallDir ??= SmallCache.GetOrAdd("__DIR__", _ => ExtractSmallShellIcon("__DIR__", true));
+                _genericSmallFile ??= SmallCache.GetOrAdd("__FILE__", _ => ExtractSmallShellIcon("__FILE__", false));
 
                 foreach (string ext in CommonExtensions)
                 {
-                    LargeCache.GetOrAdd(ext, k => ExtractShellIcon(k, false, true));
-                    SmallCache.GetOrAdd(ext, k => ExtractShellIcon(k, false, false));
+                    LargeCache.GetOrAdd((ext, targetPx), ck => ExtractLargeShellIcon(ck.Key, false, ck.TargetPx));
+                    SmallCache.GetOrAdd(ext, k => ExtractSmallShellIcon(k, false));
                 }
             }
             catch { }
         });
     }
 
-    private static ImageSource? GetIconInternal(string fileName, bool isDirectory, bool large)
+    private static ImageSource? GetSmallIconInternal(string fileName, bool isDirectory)
     {
         string key = GetIconKey(fileName, isDirectory);
-        var cache = large ? LargeCache : SmallCache;
-        return cache.GetOrAdd(key, k => ExtractShellIcon(k, isDirectory, large));
+        return SmallCache.GetOrAdd(key, k => ExtractSmallShellIcon(k, isDirectory));
     }
 
-    private static ImageSource? ExtractShellIcon(string key, bool isDirectory, bool large)
+    private static int ResolveIconIndex(string key, bool isDirectory, out string fakeName, out uint attrs)
     {
-        string fakeName = isDirectory ? "folder" : (key == "__FILE__" ? "file" : $"file{key}");
-        uint attrs = isDirectory ? Win32Native.FILE_ATTRIBUTE_DIRECTORY : 0x80u;
+        fakeName = isDirectory ? "folder" : (key == "__FILE__" ? "file" : $"file{key}");
+        attrs = isDirectory ? Win32Native.FILE_ATTRIBUTE_DIRECTORY : 0x80u;
+
+        if (KeyToIconIndex.TryGetValue(key, out int cachedIdx))
+            return cachedIdx;
 
         IntPtr idxRes = Win32Native.SHGetFileInfoW(
             fakeName,
@@ -171,26 +274,39 @@ public static class ShellIconHelper
 
         if (idxRes != IntPtr.Zero)
         {
-            var byIndexCache = large ? LargeByIconIndex : SmallByIconIndex;
-            if (byIndexCache.TryGetValue(idxInfo.iIcon, out ImageSource? byIdx))
-                return byIdx;
+            KeyToIconIndex.TryAdd(key, idxInfo.iIcon);
+            return idxInfo.iIcon;
+        }
 
-            if (large)
+        return -1;
+    }
+
+    private static ImageSource? ExtractLargeShellIcon(string key, bool isDirectory, int targetPx)
+    {
+        int iIcon = ResolveIconIndex(key, isDirectory, out string fakeName, out uint attrs);
+        if (iIcon >= 0)
+        {
+            long packKey = PackIconPx(iIcon, targetPx);
+            if (LargeBakedByIconAndPx.TryGetValue(packKey, out ImageSource? bakedCached))
+                return bakedCached;
+
+            BitmapSource? raw = LargeRawByIconIndex.GetOrAdd(iIcon, id =>
+                ExtractFromImageList(id, Win32Native.SHIL_JUMBO, requireHighResContent: true)
+                ?? ExtractFromImageList(id, Win32Native.SHIL_EXTRALARGE, requireHighResContent: false));
+
+            if (raw is not null)
             {
-                ImageSource? jumbo = ExtractFromImageList(idxInfo.iIcon, Win32Native.SHIL_JUMBO, requireHighResContent: true)
-                                  ?? ExtractFromImageList(idxInfo.iIcon, Win32Native.SHIL_EXTRALARGE, requireHighResContent: false);
-                if (jumbo is not null)
-                    return byIndexCache.GetOrAdd(idxInfo.iIcon, jumbo);
+                ImageSource baked = DownscaleFant(raw, targetPx);
+                return LargeBakedByIconAndPx.GetOrAdd(packKey, baked);
             }
         }
 
-        uint sizeFlag = large ? Win32Native.SHGFI_LARGEICON : Win32Native.SHGFI_SMALLICON;
         IntPtr res = Win32Native.SHGetFileInfoW(
             fakeName,
             attrs,
             out Win32Native.SHFILEINFOW shfi,
             (uint)Marshal.SizeOf<Win32Native.SHFILEINFOW>(),
-            Win32Native.SHGFI_ICON | sizeFlag | Win32Native.SHGFI_USEFILEATTRIBUTES);
+            Win32Native.SHGFI_ICON | Win32Native.SHGFI_LARGEICON | Win32Native.SHGFI_USEFILEATTRIBUTES);
 
         if (res == IntPtr.Zero || shfi.hIcon == IntPtr.Zero)
             return null;
@@ -202,8 +318,50 @@ public static class ShellIconHelper
                 Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions());
             bmp.Freeze();
-            if (idxRes != IntPtr.Zero)
-                (large ? LargeByIconIndex : SmallByIconIndex).TryAdd(idxInfo.iIcon, bmp);
+
+            ImageSource baked = DownscaleFant(bmp, targetPx);
+            if (iIcon >= 0)
+            {
+                LargeRawByIconIndex.TryAdd(iIcon, bmp);
+                LargeBakedByIconAndPx.TryAdd(PackIconPx(iIcon, targetPx), baked);
+            }
+            return baked;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            Win32Native.DestroyIcon(shfi.hIcon);
+        }
+    }
+
+    private static ImageSource? ExtractSmallShellIcon(string key, bool isDirectory)
+    {
+        int iIcon = ResolveIconIndex(key, isDirectory, out string fakeName, out uint attrs);
+        if (iIcon >= 0 && SmallByIconIndex.TryGetValue(iIcon, out ImageSource? byIdx))
+            return byIdx;
+
+        IntPtr res = Win32Native.SHGetFileInfoW(
+            fakeName,
+            attrs,
+            out Win32Native.SHFILEINFOW shfi,
+            (uint)Marshal.SizeOf<Win32Native.SHFILEINFOW>(),
+            Win32Native.SHGFI_ICON | Win32Native.SHGFI_SMALLICON | Win32Native.SHGFI_USEFILEATTRIBUTES);
+
+        if (res == IntPtr.Zero || shfi.hIcon == IntPtr.Zero)
+            return null;
+
+        try
+        {
+            BitmapSource bmp = Imaging.CreateBitmapSourceFromHIcon(
+                shfi.hIcon,
+                Int32Rect.Empty,
+                BitmapSizeOptions.FromEmptyOptions());
+            bmp.Freeze();
+            if (iIcon >= 0)
+                SmallByIconIndex.TryAdd(iIcon, bmp);
             return bmp;
         }
         catch
@@ -215,6 +373,30 @@ public static class ShellIconHelper
             Win32Native.DestroyIcon(shfi.hIcon);
         }
     }
+
+    private static BitmapSource DownscaleFant(BitmapSource src, int targetPx)
+    {
+        // Target DIP is fixed at 48x48; set bitmap DPI = targetPx * 96 / 48 so GPU blits 1:1 physical pixels.
+        double targetDpi = targetPx * 2.0; // (targetPx / 48.0) * 96.0
+        if (src.PixelWidth == targetPx && src.PixelHeight == targetPx && Math.Abs(src.DpiX - targetDpi) < 0.25)
+            return src;
+
+        var dv = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(dv, BitmapScalingMode.HighQuality);
+        using (DrawingContext dc = dv.RenderOpen())
+        {
+            dc.DrawImage(src, new Rect(0, 0, 48.0, 48.0));
+        }
+
+        var rtb = new RenderTargetBitmap(targetPx, targetPx, targetDpi, targetDpi, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        rtb.Freeze();
+        return rtb;
+    }
+
+    private static int NormalizeTargetPx(int px) => Math.Clamp(px, 32, 192);
+
+    private static long PackIconPx(int iIcon, int targetPx) => ((long)iIcon << 16) | (uint)targetPx;
 
     private static BitmapSource? ExtractFromImageList(int iconIndex, int imageListType, bool requireHighResContent)
     {
@@ -275,7 +457,6 @@ public static class ShellIconHelper
                     return true;
             }
         }
-
         for (int y = 0; y < thresholdPx; y += 3)
         {
             int rowOff = y * stride;
@@ -285,7 +466,6 @@ public static class ShellIconHelper
                     return true;
             }
         }
-
         return false;
     }
 }
