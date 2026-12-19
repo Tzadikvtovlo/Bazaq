@@ -97,7 +97,6 @@ public partial class MainWindow : Window
         ApplyViewMode(_settings.ViewMode);
         SyncGridSortUi();
         UpdateSearchModeUi();
-        ShellIconHelper.PrewarmCommonExtensionsAsync();
 
         _indexManager.IndexUpdated += OnIndexUpdated;
         _indexManager.MetadataEnriched += OnMetadataEnriched;
@@ -115,6 +114,9 @@ public partial class MainWindow : Window
         _hwndSource?.AddHook(WndProc);
         ThemeManager.ApplyWindowChrome(this);
         RegisterConfiguredHotKey();
+        double scaleX = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int iconPx = Math.Clamp((int)Math.Round(48.0 * (scaleX > 0.1 ? scaleX : 1.0)), 32, 192);
+        ShellIconHelper.PrewarmCommonExtensionsAsync(iconPx);
     }
 
     private void RegisterConfiguredHotKey()

@@ -9,6 +9,8 @@
         MinHeight="360"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         Background="{DynamicResource BgWindow}"
         Foreground="{DynamicResource TextPrimary}"
         FontFamily="Segoe UI Variable, Segoe UI, Tahoma"

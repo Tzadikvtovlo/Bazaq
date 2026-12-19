@@ -19,14 +19,14 @@ public static class AsyncShellIcon
             "Entry",
             typeof(FileEntry),
             typeof(AsyncShellIcon),
-            new PropertyMetadata(null, OnEntryChanged));
+            new PropertyMetadata(null, OnEntryOrSizeChanged));
 
     public static readonly DependencyProperty IsLargeProperty =
         DependencyProperty.RegisterAttached(
             "IsLarge",
             typeof(bool),
             typeof(AsyncShellIcon),
-            new PropertyMetadata(false));
+            new PropertyMetadata(false, OnEntryOrSizeChanged));
 
     private static readonly DependencyProperty PendingKeyProperty =
         DependencyProperty.RegisterAttached(
@@ -44,12 +44,22 @@ public static class AsyncShellIcon
     private static string? GetPendingKey(DependencyObject obj) => (string?)obj.GetValue(PendingKeyProperty);
     private static void SetPendingKey(DependencyObject obj, string? value) => obj.SetValue(PendingKeyProperty, value);
 
-    private static void OnEntryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static int ResolveTargetPx(WpfImage img)
+    {
+        double scale = VisualTreeHelper.GetDpi(img).DpiScaleX;
+        if (scale <= 0.1 && System.Windows.Application.Current?.MainWindow is Window mw)
+            scale = VisualTreeHelper.GetDpi(mw).DpiScaleX;
+        if (scale <= 0.1) scale = 1.0;
+        return Math.Clamp((int)Math.Round(48.0 * scale), 32, 192);
+    }
+
+    private static void OnEntryOrSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not WpfImage img)
             return;
 
-        if (e.NewValue is not FileEntry entry)
+        FileEntry? entry = GetEntry(img);
+        if (entry is null)
         {
             img.ClearValue(PendingKeyProperty);
             img.Source = null;
@@ -57,29 +67,30 @@ public static class AsyncShellIcon
         }
 
         bool large = GetIsLarge(img);
+        int targetPx = large ? ResolveTargetPx(img) : 16;
         string key = ShellIconHelper.GetIconKey(entry.Name, entry.IsDirectory);
-        string fullTag = large ? string.Concat("L:", key) : string.Concat("S:", key);
+        string fullTag = large ? $"L:{targetPx}:{key}" : $"S:{key}";
 
         if (string.Equals(GetPendingKey(img), fullTag, StringComparison.Ordinal) && img.Source is not null)
             return;
 
         SetPendingKey(img, fullTag);
 
-        if (ShellIconHelper.TryGetCachedIconByKey(key, large, out ImageSource? cached))
+        if (ShellIconHelper.TryGetCachedIconByKey(key, large, out ImageSource? cached, targetPx) && cached is not null)
         {
             img.Source = cached;
             return;
         }
 
-        img.Source = ShellIconHelper.GetGenericPlaceholder(entry.IsDirectory, large);
-        bool isDir = entry.IsDirectory;
+        img.Source = ShellIconHelper.GetGenericPlaceholder(entry.IsDirectory, large, targetPx);
 
-        _ = ShellIconHelper.GetOrLoadIconAsync(key, isDir, large).ContinueWith(t =>
+        bool isDir = entry.IsDirectory;
+        _ = ShellIconHelper.GetOrLoadIconAsync(key, isDir, large, targetPx).ContinueWith(t =>
         {
             ImageSource? loaded = t.IsCompletedSuccessfully ? t.Result : null;
             if (loaded is null) return;
 
-            img.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            img.Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
             {
                 if (string.Equals(GetPendingKey(img), fullTag, StringComparison.Ordinal))
                     img.Source = loaded;
@@ -165,7 +176,6 @@ public sealed class SmartNameTextAlignmentConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         string? name = value as string;
-        // In RightToLeft flow, Left means visual right; in LeftToRight flow, Right means visual right.
         return SmartNameFlowDirectionConverter.ContainsHebrew(name) ? TextAlignment.Left : TextAlignment.Right;
     }
 

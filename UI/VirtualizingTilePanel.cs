@@ -93,7 +93,6 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
         double w = double.IsInfinity(availableSize.Width) ? 800 : availableSize.Width;
         double h = double.IsInfinity(availableSize.Height) ? 500 : availableSize.Height;
-
         int cols = GetColumns(w);
         int totalRows = itemCount == 0 ? 0 : (int)Math.Ceiling((double)itemCount / cols);
 
@@ -124,37 +123,38 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
         int firstVisibleRow = Math.Max(0, (int)Math.Floor(_offset.Y / TileHeight));
         int lastVisibleRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + _viewport.Height) / TileHeight));
-
-        int firstRow = Math.Max(0, firstVisibleRow - 1);
+        int firstRow = firstVisibleRow;
         int lastRow = Math.Min(totalRows - 1, lastVisibleRow + 1);
-
-        int keepFirstRow = Math.Max(0, firstVisibleRow - 3);
-        int keepLastRow = Math.Min(totalRows - 1, lastVisibleRow + 3);
+        int keepFirstRow = Math.Max(0, firstVisibleRow - 2);
+        int keepLastRow = Math.Min(totalRows - 1, lastVisibleRow + 2);
 
         int firstIdx = Math.Clamp(firstRow * cols, 0, itemCount - 1);
         int lastIdx = Math.Clamp((lastRow + 1) * cols - 1, firstIdx, itemCount - 1);
         int keepMinIdx = Math.Clamp(keepFirstRow * cols, 0, itemCount - 1);
         int keepMaxIdx = Math.Clamp((keepLastRow + 1) * cols - 1, keepMinIdx, itemCount - 1);
+
         _firstVisibleIndex = firstIdx;
 
-        // Prefetch icons a few rows ahead so scrolling tiles arrive with warm cache
+        // Prefetch icons a couple rows ahead for instant arrival without starving visible tiles
         if (itemsControl is not null)
         {
-            int pfStart = Math.Clamp(Math.Max(0, firstVisibleRow - 4) * cols, 0, itemCount - 1);
-            int pfEnd = Math.Clamp((Math.Min(totalRows - 1, lastVisibleRow + 5) + 1) * cols - 1, pfStart, itemCount - 1);
+            int pfStart = Math.Clamp(Math.Max(0, firstVisibleRow - 1) * cols, 0, itemCount - 1);
+            int pfEnd = Math.Clamp((Math.Min(totalRows - 1, lastVisibleRow + 3) + 1) * cols - 1, pfStart, itemCount - 1);
             if (pfStart != _lastPrefetchStart || pfEnd != _lastPrefetchEnd)
             {
                 _lastPrefetchStart = pfStart;
                 _lastPrefetchEnd = pfEnd;
+                double scaleX = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                int targetPx = Math.Clamp((int)Math.Round(48.0 * (scaleX > 0.1 ? scaleX : 1.0)), 32, 192);
                 var items = itemsControl.Items;
-                var keys = new List<(string Key, bool IsDirectory)>(Math.Min(48, pfEnd - pfStart + 1));
+                var keys = new List<(string Key, bool IsDirectory)>(Math.Min(32, pfEnd - pfStart + 1));
                 for (int idx = pfStart; idx <= pfEnd; idx++)
                 {
                     if (items[idx] is FileEntry fe)
                         keys.Add((ShellIconHelper.GetIconKey(fe.Name, fe.IsDirectory), fe.IsDirectory));
                 }
                 if (keys.Count > 0)
-                    ShellIconHelper.PrefetchKeys(keys, large: true);
+                    ShellIconHelper.PrefetchKeys(keys, large: true, targetPx: targetPx);
             }
         }
 
@@ -193,7 +193,10 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
             {
                 if (generator.GenerateNext(out bool newlyRealized) is UIElement child)
                 {
-                    if (newlyRealized)
+                    // CRITICAL: Recycled containers from IRecyclingItemContainerGenerator return newlyRealized=false
+                    // with VisualParent==null, so we must attach & PrepareItemContainer whenever detached!
+                    bool attachedHere = VisualTreeHelper.GetParent(child) == this;
+                    if (newlyRealized || !attachedHere)
                     {
                         if (childIndex >= children.Count)
                             AddInternalChild(child);
@@ -202,7 +205,8 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
                         generator.PrepareItemContainer(child);
                     }
-                    if (newlyRealized || tileSizeChanged || !child.IsMeasureValid)
+
+                    if (newlyRealized || !attachedHere || tileSizeChanged || !child.IsMeasureValid)
                         child.Measure(childConstraint);
                 }
             }
@@ -214,7 +218,6 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         _lastTileWidth = TileWidth;
         _lastTileHeight = TileHeight;
         _layoutDirty = false;
-
         return new Size(w, h);
     }
 
@@ -229,7 +232,7 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         {
             var childGenPos = new GeneratorPosition(i, 0);
             int itemIndex = generator.IndexFromGeneratorPosition(childGenPos);
-            if (itemIndex < minDesiredGenerated || itemIndex > maxDesiredGenerated)
+            if (itemIndex >= 0 && (itemIndex < minDesiredGenerated || itemIndex > maxDesiredGenerated))
             {
                 if (recycler is not null)
                     recycler.Recycle(childGenPos, 1);
@@ -259,15 +262,12 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
             int itemIndex = generator is not null
                 ? generator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0))
                 : _firstVisibleIndex + i;
-
             if (itemIndex < 0) itemIndex = _firstVisibleIndex + i;
 
             int row = itemIndex / cols;
             int col = itemIndex % cols;
-
             double x = startX + col * TileWidth;
             double y = row * TileHeight - offsetY;
-
             children[i].Arrange(new Rect(x, y, TileWidth, TileHeight));
         }
 
@@ -292,14 +292,17 @@ public class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
     public void LineDown() => SetVerticalOffset(_offset.Y + 40);
     public void LineLeft() { }
     public void LineRight() { }
+
     public void PageUp() => SetVerticalOffset(_offset.Y - Math.Max(TileHeight, _viewport.Height * 0.85));
     public void PageDown() => SetVerticalOffset(_offset.Y + Math.Max(TileHeight, _viewport.Height * 0.85));
     public void PageLeft() { }
     public void PageRight() { }
+
     public void MouseWheelUp() => SetVerticalOffset(_offset.Y - 54);
     public void MouseWheelDown() => SetVerticalOffset(_offset.Y + 54);
     public void MouseWheelLeft() { }
     public void MouseWheelRight() { }
+
     public void SetHorizontalOffset(double offset) { }
 
     public void SetVerticalOffset(double offset)
