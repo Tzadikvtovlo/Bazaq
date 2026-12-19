@@ -138,6 +138,14 @@ jobs:
             "/DIconPath=$iconPath" `
             "/DOutputDir=$outDir"
           if ($LASTEXITCODE -ne 0) { throw "Full ISCC failed with exit code $LASTEXITCODE" }
+          $choiceIss = (Resolve-Path "packaging/BazaqChoiceSetup.iss").Path
+          [IO.File]::WriteAllText($choiceIss, [IO.File]::ReadAllText($choiceIss), [Text.UTF8Encoding]::new($true))
+          & $iscc $choiceIss `
+            "/DAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DExePath=$exePath" `
+            "/DIconPath=$iconPath" `
+            "/DOutputDir=$outDir"
+          if ($LASTEXITCODE -ne 0) { throw "Choice ISCC failed with exit code $LASTEXITCODE" }
 
       - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
@@ -150,11 +158,13 @@ jobs:
             גרסה `${{ steps.ver.outputs.tag }}` (קומיט `${{ steps.ver.outputs.sha }}`).
 
             ### הורדות זמינות (Windows 10 / 11 x64):
+            - **מתקין בחירה קליל (`Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe`)** — הורדת ברירת המחדל (~2 MB, ללא תלויות): מאפשר לבחור בין **התקנה קבועה במחשב** לבין **יצירת קובץ נייד קליל** (דורש `.NET 10 Desktop Runtime`).
             - **חבילה משולבת מלאה (`Bazaq-v${{ steps.ver.outputs.version }}-Full-Setup.exe`)** — מומלץ למחשבים ללא `.NET 10` (כולל אופליין): מתקין אוטומטית את התלויות במידת הצורך, ואז מציע לבחור בין **התקנה קבועה במחשב** לבין **יצירת קובץ נייד קליל**.
             - **קובץ נייד קליל (`Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe`)** — קובץ יחיד (~360 KB) להרצה ישירה מכל תיקייה או דיסק־און־קי (דורש `.NET 10 Desktop Runtime`).
             - **קובץ התקנה קליל (`Bazaq-v${{ steps.ver.outputs.version }}-Setup-Lite.exe`)** — התקנה מסודרת ל־Windows עם קיצורי דרך והסרה מלוח הבקרה (דורש `.NET 10 Desktop Runtime`).
             - **תלויות בלבד (`windowsdesktop-runtime-10.0-win-x64.exe`)** — המתקין הרשמי של Microsoft עבור `.NET 10 Desktop Runtime (x64)` להורדה בנפרד.
           files: |
+            artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Setup.exe
             artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Full-Setup.exe
             artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Portable.exe
             artifacts/Bazaq-v${{ steps.ver.outputs.version }}-Setup-Lite.exe
