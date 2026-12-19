@@ -26,6 +26,9 @@ public sealed class DriveIndexManager : IDisposable
     private readonly ConcurrentDictionary<char, CancellationTokenSource> _activeScans = new();
     private readonly ConcurrentDictionary<char, UsnJournalWatcher> _watchers = new();
     private readonly ConcurrentDictionary<char, DirectoryChangeWatcher> _dirWatchers = new();
+    private readonly ConcurrentDictionary<char, bool> _dirtyCaches = new();
+
+    public bool HasDirtyCaches => !_dirtyCaches.IsEmpty;
     private readonly object _drivesLock = new();
     private readonly HashSet<char> _knownLetters = new();
     private readonly HashSet<char> _notifiedArrivalDrives = new();
@@ -266,8 +269,7 @@ public sealed class DriveIndexManager : IDisposable
 
                     if (!info.IsRemovable && _settings.EnableIndexCache)
                     {
-                        _ = Task.Run(() => IndexCacheManager.SaveDrive(
-                            driveLetter, mft.Entries, excludedForDrive, _settings.CalculateFolderSizes));
+                        _ = Task.Run(() => { if (IndexCacheManager.SaveDrive(driveLetter, mft.Entries, excludedForDrive, _settings.CalculateFolderSizes)) _dirtyCaches.TryRemove(driveLetter, out _); });
                     }
 
                     _ = NtfsMftScanner.EnrichMetadataAsync(
@@ -281,8 +283,7 @@ public sealed class DriveIndexManager : IDisposable
                             MetadataEnriched?.Invoke();
                             if (!info.IsRemovable && _settings.EnableIndexCache && !cts.IsCancellationRequested)
                             {
-                                IndexCacheManager.SaveDrive(
-                                    driveLetter, mft.Entries, excludedForDrive, _settings.CalculateFolderSizes);
+                                if (IndexCacheManager.SaveDrive(driveLetter, mft.Entries, excludedForDrive, _settings.CalculateFolderSizes)) _dirtyCaches.TryRemove(driveLetter, out _);
                             }
                         });
 
@@ -332,8 +333,7 @@ public sealed class DriveIndexManager : IDisposable
 
             if (!info.IsRemovable && _settings.EnableIndexCache)
             {
-                _ = Task.Run(() => IndexCacheManager.SaveDrive(
-                    driveLetter, entries, excludedForDrive, _settings.CalculateFolderSizes));
+                _ = Task.Run(() => { if (IndexCacheManager.SaveDrive(driveLetter, entries, excludedForDrive, _settings.CalculateFolderSizes)) _dirtyCaches.TryRemove(driveLetter, out _); });
             }
         }
         catch (OperationCanceledException)
@@ -496,6 +496,7 @@ public sealed class DriveIndexManager : IDisposable
         if (removeEntries)
         {
             _snapshots.TryRemove(driveLetter, out _);
+            _dirtyCaches.TryRemove(driveLetter, out _);
             if (Drives.FirstOrDefault(d => d.Letter == driveLetter) is { } info)
             {
                 info.IsIndexed = false;
@@ -519,29 +520,61 @@ public sealed class DriveIndexManager : IDisposable
 
     public IEnumerable<KeyValuePair<char, DriveSnapshot>> GetSnapshots() => _snapshots;
 
-    public void SaveAllCaches()
+    public void SaveAllCaches(bool onlyDirty = true)
     {
         if (!_settings.EnableIndexCache)
             return;
 
-        foreach (var d in Drives.Where(x => !x.IsRemovable && x.IsIndexed).ToList())
+        var targets = Drives
+            .Where(x => !x.IsRemovable && x.IsIndexed && (!onlyDirty || _dirtyCaches.ContainsKey(x.Letter)))
+            .ToList();
+        if (targets.Count == 0)
+            return;
+
+        Parallel.ForEach(targets, d =>
         {
             if (_snapshots.TryGetValue(d.Letter, out var snap) && snap.Entries.Length > 0)
             {
-                string[] excl = Array.Empty<string>();
-                IndexCacheManager.SaveDrive(d.Letter, snap.Entries, excl, _settings.CalculateFolderSizes);
+                if (IndexCacheManager.SaveDrive(d.Letter, snap.Entries, Array.Empty<string>(), _settings.CalculateFolderSizes))
+                    _dirtyCaches.TryRemove(d.Letter, out _);
             }
-        }
+        });
     }
 
     public void Dispose()
     {
+        try { _topologyCts?.Cancel(); } catch { }
+        _topologyCts?.Dispose();
+        _topologyCts = null;
+
         foreach (char ltr in _activeScans.Keys.ToList())
-            ReleaseDriveResources(ltr, removeEntries: false);
+        {
+            if (_activeScans.TryRemove(ltr, out var cts))
+            {
+                try { cts.Cancel(); } catch { }
+                cts.Dispose();
+            }
+        }
+
+        var watchers = new List<IDisposable>();
         foreach (char ltr in _watchers.Keys.ToList())
-            ReleaseDriveResources(ltr, removeEntries: false);
+        {
+            if (_watchers.TryRemove(ltr, out var w))
+                watchers.Add(w);
+        }
         foreach (char ltr in _dirWatchers.Keys.ToList())
-            ReleaseDriveResources(ltr, removeEntries: false);
+        {
+            if (_dirWatchers.TryRemove(ltr, out var dw))
+                watchers.Add(dw);
+        }
+
+        if (watchers.Count > 0)
+        {
+            Parallel.ForEach(watchers, w =>
+            {
+                try { w.Dispose(); } catch { }
+            });
+        }
     }
 
     public void SetWatchersEnabled(bool enabled)
@@ -587,6 +620,7 @@ public sealed class DriveIndexManager : IDisposable
     private void OnWatcherSnapshotChanged(char ltr, FileEntry[] updatedSnapshot)
     {
         _snapshots[ltr] = new DriveSnapshot(updatedSnapshot, IsSortedByName: false);
+        _dirtyCaches[ltr] = true;
         if (Drives.FirstOrDefault(x => x.Letter == ltr) is { } dInfo)
             dInfo.EntryCount = updatedSnapshot.Length;
         IndexUpdated?.Invoke();
