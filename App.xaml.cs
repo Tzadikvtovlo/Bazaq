@@ -135,18 +135,21 @@ public partial class App : System.Windows.Application
         if (_isExiting) return;
         _isExiting = true;
 
-        Settings.Save();
-        IndexManager.SaveAllCaches();
-        TrayManager?.Dispose();
-        IndexManager.Dispose();
-        _mainWindow?.ForceClose();
+        // Hide UI & remove tray icon immediately so shutdown feels instant
+        try { _mainWindow?.Hide(); } catch { }
+        try { TrayManager?.Dispose(); } catch { }
+        try { Settings.Save(); } catch { }
 
+        // Stop watchers/scans in parallel first; only re-compress caches if changes occurred
+        IndexManager.Dispose();
+        if (IndexManager.HasDirtyCaches)
+            IndexManager.SaveAllCaches(onlyDirty: true);
+
+        try { _mainWindow?.ForceClose(); } catch { }
         try { _showEvent?.Set(); } catch { }
         _showEvent?.Dispose();
-        _singleInstanceMutex?.ReleaseMutex();
+        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
         _singleInstanceMutex?.Dispose();
-
         Shutdown();
     }
 }
-

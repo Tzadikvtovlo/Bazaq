@@ -11,7 +11,7 @@
     <ApplicationIcon>Assets\Bazaq.ico</ApplicationIcon>
     <AssemblyName>Bazaq</AssemblyName>
     <RootNamespace>Bazaq</RootNamespace>
-    <Version>1.4.5</Version>
+    <Version>1.4.6</Version>
     <Title>בזק - חיפוש קבצים מהיר</Title>
     <Product>בזק (Bazaq)</Product>
     <Copyright>Copyright © 2026 Tzadikvtovlo</Copyright>
