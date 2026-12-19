@@ -96,6 +96,7 @@ public partial class MainWindow : Window
         ApplyCompactMode(_settings.CompactFilters);
         ApplyViewMode(_settings.ViewMode);
         SyncGridSortUi();
+        UpdateThemeButtonUi();
         UpdateSearchModeUi();
 
         _indexManager.IndexUpdated += OnIndexUpdated;
@@ -357,6 +358,14 @@ public partial class MainWindow : Window
         AdvancedFilterPanel.Visibility = vis;
         PathSpacerRow.Height = compact ? new GridLength(0) : new GridLength(8);
         AdvancedSpacerRow.Height = compact ? new GridLength(0) : new GridLength(8);
+        if (CompactIconCollapse is not null && CompactIconExpand is not null)
+        {
+            CompactIconCollapse.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            CompactIconExpand.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        }
+        CompactModeToggle.ToolTip = compact
+            ? "הצג את כל שורות הסינון (Ctrl+K)"
+            : "צמצם והסתר שורות סינון נוספות (Ctrl+K)";
     }
 
     private void ViewModeRadio_Changed(object sender, RoutedEventArgs e)
@@ -1028,10 +1037,30 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateThemeButtonUi()
+    {
+        if (ThemeIconLight is null || ThemeIconDark is null || ThemeIconSystem is null) return;
+        ThemeIconLight.Visibility = _settings.Theme == ThemePreference.Light ? Visibility.Visible : Visibility.Collapsed;
+        ThemeIconDark.Visibility = _settings.Theme == ThemePreference.Dark ? Visibility.Visible : Visibility.Collapsed;
+        ThemeIconSystem.Visibility = _settings.Theme == ThemePreference.System ? Visibility.Visible : Visibility.Collapsed;
+        ThemeToggleButton.ToolTip = _settings.Theme switch
+        {
+            ThemePreference.Light => "ערכת נושא: בהיר • לחץ להחלפה לכהה (Ctrl+T)",
+            ThemePreference.Dark => "ערכת נושא: כהה • לחץ להחלפה למצב מערכת (Ctrl+T)",
+            _ => "ערכת נושא: לפי המערכת • לחץ להחלפה לבהיר (Ctrl+T)"
+        };
+    }
+
     private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
     {
-        _settings.Theme = ThemeManager.IsCurrentlyDark ? ThemePreference.Light : ThemePreference.Dark;
+        _settings.Theme = _settings.Theme switch
+        {
+            ThemePreference.Light => ThemePreference.Dark,
+            ThemePreference.Dark => ThemePreference.System,
+            _ => ThemePreference.Light
+        };
         ThemeManager.Apply(_settings.Theme);
+        UpdateThemeButtonUi();
         _settings.Save();
     }
 
@@ -1051,7 +1080,10 @@ public partial class MainWindow : Window
             _suppressInputEvents = false;
 
             if (dlg.ThemeChanged)
+            {
                 ThemeManager.Apply(_settings.Theme);
+                UpdateThemeButtonUi();
+            }
 
             if (dlg.HotKeyChanged)
                 RegisterConfiguredHotKey();

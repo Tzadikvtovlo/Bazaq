@@ -203,8 +203,8 @@ public partial class SettingsWindow : Window
             labelPanel.Children.Add(new TextBlock
             {
                 Text = hasVol ? volLabel : "דיסק מקומי",
-                Foreground = (System.Windows.Media.Brush)FindResource(hasVol ? "TextPrimary" : "TextSecondary"),
-                FontWeight = hasVol ? FontWeights.Medium : FontWeights.Normal,
+                Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary"),
+                FontWeight = FontWeights.Medium,
                 FlowDirection = !hasVol || SmartNameFlowDirectionConverter.ContainsHebrew(volLabel)
                     ? System.Windows.FlowDirection.RightToLeft
                     : System.Windows.FlowDirection.LeftToRight,
@@ -596,4 +596,3 @@ public partial class SettingsWindow : Window
         DialogResult = true;
     }
 }
-
