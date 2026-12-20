@@ -29,63 +29,114 @@
     ]
   };
 
-  const THEME_KEY = "bazaq_site_theme_v3";
+  // Default to crisp luminous LIGHT mode; user can toggle freely anytime
+  const THEME_KEY = "bazaq_site_theme_v4";
   function getInitialTheme() {
     try {
       const saved = localStorage.getItem(THEME_KEY);
       if (saved === "light" || saved === "dark") return saved;
     } catch (_) {}
-    return "dark";
+    return "light";
   }
 
   function applyTheme(theme) {
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    const isDark = theme === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
-      const sun = btn.querySelector(".icon-sun");
-      const moon = btn.querySelector(".icon-moon");
-      const label = btn.querySelector(".theme-label");
-      if (sun && moon) {
-        sun.style.display = theme === "dark" ? "block" : "none";
-        moon.style.display = theme === "dark" ? "none" : "block";
-      }
-      if (label) label.textContent = theme === "dark" ? "מצב בהיר" : "מצב כהה";
-      btn.setAttribute("aria-label", theme === "dark" ? "מעבר למצב בהיר" : "מעבר למצב כהה");
+      btn.setAttribute("aria-label", isDark ? "מעבר למצב בהיר" : "מעבר למצב כהה");
+      btn.setAttribute("title", isDark ? "מעבר למצב בהיר" : "מעבר למצב כהה");
     });
+    // Sync showcase default naturally only if called interactively
+  }
+
+  function setThemeAndSave(theme) {
+    try { localStorage.setItem(THEME_KEY, theme); } catch (_) {}
+    applyTheme(theme);
   }
 
   applyTheme(getInitialTheme());
 
   document.addEventListener("DOMContentLoaded", () => {
-    applyTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+    const currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+    applyTheme(currentTheme);
 
+    // Header pill toggle (flips light <-> dark)
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
-        try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
-        applyTheme(next);
+        setThemeAndSave(next);
+        if (window.__setBazaqShowcase) {
+          window.__setBazaqShowcase(next === "dark" ? "tiles_dark" : "list_light");
+        }
       });
     });
 
-    // Showcase view switcher
+    // Direct Light / Dark buttons inside Bento theme card
+    document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-set-theme");
+        if (target === "light" || target === "dark") {
+          setThemeAndSave(target);
+          if (window.__setBazaqShowcase) {
+            window.__setBazaqShowcase(target === "dark" ? "tiles_dark" : "list_light");
+          }
+        }
+      });
+    });
+
+    // Showcase switcher
     const segBtns = document.querySelectorAll("[data-showcase]");
     const imgs = document.querySelectorAll(".showcase-img");
     const captionEl = document.getElementById("showcase-caption");
     const captions = {
-      list_light: "תצוגת רשימה במצב בהיר — מיון מהיר לפי שם, תיקייה, גודל, תאריך או סוג",
-      tiles_light: "תצוגת קוביות במצב בהיר — אייקונים חדים וגדולים שמקלים לזהות כל קובץ",
-      tiles_dark: "תצוגת קוביות במצב כהה — נוח לעיניים, מותאם אוטומטית למצב המערכת"
+      list_light: "תצוגת רשימה במצב בהיר — מיון בלחיצה לפי שם, תיקייה, גודל, תאריך או סוג",
+      tiles_light: "תצוגת קוביות במצב בהיר — אייקונים גדולים וחדים לזיהוי מהיר של כל קובץ",
+      tiles_dark: "תצוגת קוביות במצב כהה — נוח לעיניים, עם התאמה אוטומטית למצב המערכת"
     };
     function setShowcase(target) {
       segBtns.forEach((b) => b.classList.toggle("active", b.getAttribute("data-showcase") === target));
       imgs.forEach((img) => img.classList.toggle("active", img.getAttribute("data-view") === target));
       if (captionEl && captions[target]) captionEl.textContent = captions[target];
     }
+    window.__setBazaqShowcase = setShowcase;
     if (segBtns.length) {
       segBtns.forEach((btn) => btn.addEventListener("click", () => setShowcase(btn.getAttribute("data-showcase"))));
-      setShowcase(document.documentElement.classList.contains("dark") ? "tiles_dark" : "list_light");
+      setShowcase(currentTheme === "dark" ? "tiles_dark" : "list_light");
     }
 
-    // Interactive Light/Dark Before-After Comparison Slider
+    // Subtle scroll-linked 3D perspective flatten on Hero App Stage
+    const frame = document.getElementById("stage-frame");
+    const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (frame && !prefersReduced) {
+      let ticking = false;
+      const updateStage = () => {
+        const y = Math.min(window.scrollY || 0, 520);
+        const p = 1 - y / 520;
+        frame.style.setProperty("--tilt", `${(p * 6.5).toFixed(2)}deg`);
+        frame.style.setProperty("--scale", (0.97 + (1 - p) * 0.03).toFixed(4));
+        ticking = false;
+      };
+      updateStage();
+      window.addEventListener("scroll", () => {
+        if (!ticking) {
+          requestAnimationFrame(updateStage);
+          ticking = true;
+        }
+      }, { passive: true });
+    }
+
+    // Cursor-tracking spotlight sheen on .spot-card
+    if (!prefersReduced) {
+      document.querySelectorAll(".spot-card").forEach((card) => {
+        card.addEventListener("pointermove", (e) => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+          card.style.setProperty("--my", `${e.clientY - r.top}px`);
+        });
+      });
+    }
+
+    // Interactive Light/Dark Comparison Slider
     const compare = document.getElementById("theme-compare");
     const knob = document.getElementById("compare-knob");
     if (compare) {
@@ -106,9 +157,7 @@
         compare.setPointerCapture?.(e.pointerId);
         updateFromClientX(e.clientX);
       });
-      compare.addEventListener("pointermove", (e) => {
-        if (dragging) updateFromClientX(e.clientX);
-      });
+      compare.addEventListener("pointermove", (e) => { if (dragging) updateFromClientX(e.clientX); });
       const stop = () => { dragging = false; };
       compare.addEventListener("pointerup", stop);
       compare.addEventListener("pointercancel", stop);
@@ -121,7 +170,7 @@
       setSplit(50);
     }
 
-    // Subtle scroll reveal
+    // Scroll reveal
     const reveals = document.querySelectorAll(".reveal");
     if (reveals.length && "IntersectionObserver" in window) {
       const obs = new IntersectionObserver(
@@ -133,23 +182,21 @@
             }
           });
         },
-        { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
+        { threshold: 0.08, rootMargin: "0px 0px -28px 0px" }
       );
       reveals.forEach((el) => obs.observe(el));
     } else {
       reveals.forEach((el) => el.classList.add("in-view"));
     }
 
-    // Fetch latest release live from GitHub Releases API
+    // Auto-load latest release from GitHub API
     if (document.getElementById("dl-default-btn")) {
       renderRelease(FALLBACK_RELEASE);
       fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" }
       })
         .then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((data) => {
-          if (data && data.tag_name) renderRelease(data);
-        })
+        .then((data) => { if (data && data.tag_name) renderRelease(data); })
         .catch(() => {});
     }
 
@@ -164,7 +211,6 @@
       toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
     }
 
-    // Copy buttons
     document.querySelectorAll("[data-copy]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const text = btn.getAttribute("data-copy") || "";
@@ -176,7 +222,6 @@
       });
     });
 
-    // Live Search Sandbox (exact Bazaq SearchEngine.cs logic)
     initSearchSandbox(showToast);
 
     // Guide TOC Scroll Spy
@@ -226,7 +271,6 @@
     const dateStr = formatDateHe(rel.published_at);
     const assets = rel.assets || [];
 
-    // Strict match so Full-Setup.exe is NEVER picked as the default Lite Choice installer
     const choiceSetup =
       assets.find((a) => /^Bazaq-v[\d.]+-Setup\.exe$/i.test(a.name)) ||
       assets.find((a) => /-Setup\.exe$/i.test(a.name) && !/-Full-Setup\.exe$/i.test(a.name)) ||
@@ -239,7 +283,6 @@
     setText("hero-date", dateStr ? `עודכן ${dateStr}` : "");
     setText("dl-version-label", `גרסה עדכנית: ${ver}`);
     setLink("release-page-link", rel.html_url);
-    setLink("hero-release-link", rel.html_url);
 
     if (choiceSetup) {
       setLink("dl-default-btn", choiceSetup.browser_download_url);
@@ -278,15 +321,10 @@
     let ti = 0, pi = 0, starIdx = -1, matchIdx = 0;
     const eq = (a, b) => (caseSensitive ? a === b : a.toLowerCase() === b.toLowerCase());
     while (ti < text.length) {
-      if (pi < pat.length && (pat[pi] === "?" || eq(text[ti], pat[pi]))) {
-        ti++; pi++;
-      } else if (pi < pat.length && pat[pi] === "*") {
-        starIdx = pi; matchIdx = ti; pi++;
-      } else if (starIdx !== -1) {
-        pi = starIdx + 1; matchIdx++; ti = matchIdx;
-      } else {
-        return false;
-      }
+      if (pi < pat.length && (pat[pi] === "?" || eq(text[ti], pat[pi]))) { ti++; pi++; }
+      else if (pi < pat.length && pat[pi] === "*") { starIdx = pi; matchIdx = ti; pi++; }
+      else if (starIdx !== -1) { pi = starIdx + 1; matchIdx++; ti = matchIdx; }
+      else return false;
     }
     while (pi < pat.length && pat[pi] === "*") pi++;
     return pi === pat.length;
@@ -294,11 +332,7 @@
 
   function matchToken(input, rawToken, caseSensitive) {
     const hasWild = rawToken.includes("*") || rawToken.includes("?");
-    if (!hasWild) {
-      return caseSensitive
-        ? input.includes(rawToken)
-        : input.toLowerCase().includes(rawToken.toLowerCase());
-    }
+    if (!hasWild) return caseSensitive ? input.includes(rawToken) : input.toLowerCase().includes(rawToken.toLowerCase());
     if (/^\*+$/.test(rawToken)) return true;
     if (rawToken === "*.*") return input.includes(".");
     return matchGlob(input, rawToken, caseSensitive);
@@ -339,46 +373,31 @@
       statusEl.classList.remove("error");
       let regex = null;
       if (useRegex && q.trim().length > 0) {
-        try {
-          regex = new RegExp(q, caseSens ? "" : "i");
-        } catch (_) {
+        try { regex = new RegExp(q, caseSens ? "" : "i"); }
+        catch (_) {
           statusEl.textContent = "הביטוי לא תקין — בדקו שסגרתם סוגריים ושהתחביר נכון.";
           statusEl.classList.add("error");
-          listEl.innerHTML = samples
-            .map((s) => `<div class="demo-item dim"><span class="ltr">${escapeHtml(s.name)}</span><span class="demo-ext">${s.ext}</span></div>`)
-            .join("");
+          listEl.innerHTML = samples.map((s) => `<div class="demo-item dim"><span class="ltr">${escapeHtml(s.name)}</span><span class="demo-ext">${s.ext}</span></div>`).join("");
           return;
         }
       }
       const tokens = !useRegex ? q.split(" ").map((t) => t.trim()).filter(Boolean) : [];
       let hits = 0;
-      listEl.innerHTML = samples
-        .map((s) => {
-          let ok = true;
-          if (q.trim().length > 0) {
-            ok = useRegex ? regex.test(s.name) : tokens.every((tok) => matchToken(s.name, tok, caseSens));
-          }
-          if (ok) hits++;
-          const cls = q.trim().length === 0 ? "" : ok ? "matched" : "dim";
-          return `<div class="demo-item ${cls}"><span class="ltr">${escapeHtml(s.name)}</span><span class="demo-ext">${s.ext}</span></div>`;
-        })
-        .join("");
+      listEl.innerHTML = samples.map((s) => {
+        let ok = true;
+        if (q.trim().length > 0) ok = useRegex ? regex.test(s.name) : tokens.every((tok) => matchToken(s.name, tok, caseSens));
+        if (ok) hits++;
+        const cls = q.trim().length === 0 ? "" : ok ? "matched" : "dim";
+        return `<div class="demo-item ${cls}"><span class="ltr">${escapeHtml(s.name)}</span><span class="demo-ext">${s.ext}</span></div>`;
+      }).join("");
 
       statusEl.textContent = q.trim().length === 0
         ? `נסו להקליד מילה או לבחור דוגמה למעלה (${samples.length} קבצים לדוגמה).`
         : `נמצאו ${hits} מתוך ${samples.length} קבצים${useRegex ? " · מצב מתקדם (Regex)" : ""}${caseSens ? " · התחשבות באותיות גדולות/קטנות" : ""}`;
     }
 
-    regexBtn?.addEventListener("click", () => {
-      useRegex = !useRegex;
-      regexBtn.classList.toggle("active", useRegex);
-      run();
-    });
-    caseBtn?.addEventListener("click", () => {
-      caseSens = !caseSens;
-      caseBtn.classList.toggle("active", caseSens);
-      run();
-    });
+    regexBtn?.addEventListener("click", () => { useRegex = !useRegex; regexBtn.classList.toggle("active", useRegex); run(); });
+    caseBtn?.addEventListener("click", () => { caseSens = !caseSens; caseBtn.classList.toggle("active", caseSens); run(); });
     input.addEventListener("input", run);
 
     document.querySelectorAll("[data-try-pattern]").forEach((btn) => {
