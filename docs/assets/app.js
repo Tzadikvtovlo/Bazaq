@@ -2,9 +2,9 @@
   const REPO = "Tzadikvtovlo/Bazaq";
   const FALLBACK_RELEASE = {
     tag_name: "v1.4.7",
-    published_at: "2026-12-19T23:10:00Z",
+    published_at: "2026-12-19T23:18:44Z",
     html_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/tag/v1.4.7",
-    body: "גרסה v1.4.7 — נוספה הורדת ברירת מחדל קלה שמאפשרת לבחור בין התקנה קבועה במחשב לבין יצירת קובץ נייד (בלי לכלול את .NET 10), יחד עם כל השיפורים האחרונים: סגירה מיידית, אייקונים חדים בתצוגת קוביות, וכפתורי אייקון נקיים למצב בהיר/כהה/מערכת.",
+    body: "גרסה v1.4.7 — נוספה הורדת ברירת מחדל קלה שמאפשרת לבחור בין התקנה קבועה במחשב לבין יצירת קובץ נייד יחיד (ללא צירוף .NET 10), לצד סגירה מיידית, אייקונים חדים בתצוגת קוביות וכפתורי אייקון נקיים למצב בהיר/כהה/מערכת.",
     assets: [
       {
         name: "Bazaq-v1.4.7-Setup.exe",
@@ -29,8 +29,7 @@
     ]
   };
 
-  // Theme (default to Obsidian Dark for maximum polish, user can toggle freely)
-  const THEME_KEY = "bazaq_site_theme_v2";
+  const THEME_KEY = "bazaq_site_theme_v3";
   function getInitialTheme() {
     try {
       const saved = localStorage.getItem(THEME_KEY);
@@ -44,12 +43,13 @@
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
       const sun = btn.querySelector(".icon-sun");
       const moon = btn.querySelector(".icon-moon");
+      const label = btn.querySelector(".theme-label");
       if (sun && moon) {
         sun.style.display = theme === "dark" ? "block" : "none";
         moon.style.display = theme === "dark" ? "none" : "block";
       }
-      btn.setAttribute("aria-label", theme === "dark" ? "מעבר לתצוגה בהירה" : "מעבר לתצוגה כהה");
-      btn.setAttribute("title", theme === "dark" ? "מעבר לתצוגה בהירה" : "מעבר לתצוגה כהה");
+      if (label) label.textContent = theme === "dark" ? "מצב בהיר" : "מצב כהה";
+      btn.setAttribute("aria-label", theme === "dark" ? "מעבר למצב בהיר" : "מעבר למצב כהה");
     });
   }
 
@@ -66,102 +66,120 @@
       });
     });
 
-    // Showcase switcher (default dark tiles in dark theme, light list in light theme)
+    // Showcase view switcher
     const segBtns = document.querySelectorAll("[data-showcase]");
     const imgs = document.querySelectorAll(".showcase-img");
     const captionEl = document.getElementById("showcase-caption");
     const captions = {
-      list_light: "תצוגת רשימה במצב בהיר — מיון בלחיצה לפי שם, תיקייה, גודל, תאריך או סוג",
+      list_light: "תצוגת רשימה במצב בהיר — מיון מהיר לפי שם, תיקייה, גודל, תאריך או סוג",
       tiles_light: "תצוגת קוביות במצב בהיר — אייקונים חדים וגדולים שמקלים לזהות כל קובץ",
       tiles_dark: "תצוגת קוביות במצב כהה — נוח לעיניים, מותאם אוטומטית למצב המערכת"
     };
-
     function setShowcase(target) {
       segBtns.forEach((b) => b.classList.toggle("active", b.getAttribute("data-showcase") === target));
       imgs.forEach((img) => img.classList.toggle("active", img.getAttribute("data-view") === target));
       if (captionEl && captions[target]) captionEl.textContent = captions[target];
     }
-
     if (segBtns.length) {
-      segBtns.forEach((btn) => {
-        btn.addEventListener("click", () => setShowcase(btn.getAttribute("data-showcase")));
-      });
+      segBtns.forEach((btn) => btn.addEventListener("click", () => setShowcase(btn.getAttribute("data-showcase"))));
       setShowcase(document.documentElement.classList.contains("dark") ? "tiles_dark" : "list_light");
     }
 
-    // Subtle scroll-linked perspective flatten on hero product frame
-    const frame = document.getElementById("showcase-frame");
-    const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (frame && !prefersReduced) {
-      const updateTilt = () => {
-        const y = Math.min(window.scrollY || 0, 520);
-        const p = 1 - y / 520;
-        const tilt = (p * 5.5).toFixed(2);
-        const scale = (0.975 + (1 - p) * 0.025).toFixed(4);
-        frame.style.setProperty("--stage-tilt", `${tilt}deg`);
-        frame.style.setProperty("--stage-scale", `${scale}`);
+    // Interactive Light/Dark Before-After Comparison Slider
+    const compare = document.getElementById("theme-compare");
+    const knob = document.getElementById("compare-knob");
+    if (compare) {
+      let dragging = false;
+      let pct = 50;
+      const setSplit = (p) => {
+        pct = Math.max(4, Math.min(96, p));
+        compare.style.setProperty("--split", `${pct.toFixed(2)}%`);
+        if (knob) knob.setAttribute("aria-valuenow", String(Math.round(pct)));
       };
-      updateTilt();
-      window.addEventListener("scroll", updateTilt, { passive: true });
+      const updateFromClientX = (clientX) => {
+        const rect = compare.getBoundingClientRect();
+        if (!rect.width) return;
+        setSplit(((clientX - rect.left) / rect.width) * 100);
+      };
+      compare.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        compare.setPointerCapture?.(e.pointerId);
+        updateFromClientX(e.clientX);
+      });
+      compare.addEventListener("pointermove", (e) => {
+        if (dragging) updateFromClientX(e.clientX);
+      });
+      const stop = () => { dragging = false; };
+      compare.addEventListener("pointerup", stop);
+      compare.addEventListener("pointercancel", stop);
+      if (knob) {
+        knob.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowLeft") setSplit(pct - 5);
+          else if (e.key === "ArrowRight") setSplit(pct + 5);
+        });
+      }
+      setSplit(50);
     }
 
-    // Gentle scroll reveal
+    // Subtle scroll reveal
     const reveals = document.querySelectorAll(".reveal");
-    if (reveals.length && !prefersReduced && "IntersectionObserver" in window) {
-      const revObs = new IntersectionObserver(
+    if (reveals.length && "IntersectionObserver" in window) {
+      const obs = new IntersectionObserver(
         (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("in-view");
-              revObs.unobserve(entry.target);
+          entries.forEach((en) => {
+            if (en.isIntersecting) {
+              en.target.classList.add("in-view");
+              obs.unobserve(en.target);
             }
           });
         },
-        { threshold: 0.08, rootMargin: "0px 0px -40px 0px" }
+        { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
       );
-      reveals.forEach((el) => revObs.observe(el));
+      reveals.forEach((el) => obs.observe(el));
     } else {
       reveals.forEach((el) => el.classList.add("in-view"));
     }
 
-    // Live release loader from GitHub Releases API (auto-updates on every new release)
+    // Fetch latest release live from GitHub Releases API
     if (document.getElementById("dl-default-btn")) {
       renderRelease(FALLBACK_RELEASE);
       fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" }
       })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
         .then((data) => {
-          if (data && data.tag_name && Array.isArray(data.assets) && data.assets.length > 0) {
-            renderRelease(data);
-          }
+          if (data && data.tag_name) renderRelease(data);
         })
         .catch(() => {});
     }
 
-    // Copy & toast helper
-    const toast = document.getElementById("toast");
+    // Toast
+    const toastEl = document.getElementById("toast");
     let toastTimer = null;
     function showToast(msg) {
-      if (!toast) return;
-      toast.textContent = msg;
-      toast.classList.add("show");
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 1900);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
     }
 
-    document.querySelectorAll("[data-copy]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const val = el.getAttribute("data-copy");
-        if (!val) return;
-        navigator.clipboard?.writeText(val).then(() => showToast(`הועתק: ${val}`)).catch(() => showToast(val));
+    // Copy buttons
+    document.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const text = btn.getAttribute("data-copy") || "";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(`הועתק: ${text}`)).catch(() => showToast(text));
+        } else {
+          showToast(text);
+        }
       });
     });
 
-    // Live search sandbox (works on both index.html and guide.html!)
+    // Live Search Sandbox (exact Bazaq SearchEngine.cs logic)
     initSearchSandbox(showToast);
 
-    // Active TOC highlight on guide.html
+    // Guide TOC Scroll Spy
     const tocLinks = document.querySelectorAll(".toc-link");
     const blocks = document.querySelectorAll(".guide-block[id]");
     if (tocLinks.length && blocks.length && "IntersectionObserver" in window) {
@@ -169,7 +187,7 @@
         (entries) => {
           entries.forEach((entry) => {
             if (entry.isIntersecting) {
-              const id = entry.target.id;
+              const id = entry.target.getAttribute("id");
               tocLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${id}`));
             }
           });
@@ -208,7 +226,7 @@
     const dateStr = formatDateHe(rel.published_at);
     const assets = rel.assets || [];
 
-    // Default download: Lite Choice Setup (Bazaq-vX.Y.Z-Setup.exe), fallback to Setup-Lite if missing on older tags
+    // Strict match so Full-Setup.exe is NEVER picked as the default Lite Choice installer
     const choiceSetup =
       assets.find((a) => /^Bazaq-v[\d.]+-Setup\.exe$/i.test(a.name)) ||
       assets.find((a) => /-Setup\.exe$/i.test(a.name) && !/-Full-Setup\.exe$/i.test(a.name)) ||
@@ -256,7 +274,6 @@
     }
   }
 
-  // Exact match logic mirroring Bazaq's SearchEngine.cs
   function matchGlob(text, pat, caseSensitive) {
     let ti = 0, pi = 0, starIdx = -1, matchIdx = 0;
     const eq = (a, b) => (caseSensitive ? a === b : a.toLowerCase() === b.toLowerCase());
@@ -320,12 +337,11 @@
     function run() {
       const q = input.value;
       statusEl.classList.remove("error");
-
       let regex = null;
       if (useRegex && q.trim().length > 0) {
         try {
           regex = new RegExp(q, caseSens ? "" : "i");
-        } catch (err) {
+        } catch (_) {
           statusEl.textContent = "הביטוי לא תקין — בדקו שסגרתם סוגריים ושהתחביר נכון.";
           statusEl.classList.add("error");
           listEl.innerHTML = samples
@@ -334,7 +350,6 @@
           return;
         }
       }
-
       const tokens = !useRegex ? q.split(" ").map((t) => t.trim()).filter(Boolean) : [];
       let hits = 0;
       listEl.innerHTML = samples
@@ -359,13 +374,11 @@
       regexBtn.classList.toggle("active", useRegex);
       run();
     });
-
     caseBtn?.addEventListener("click", () => {
       caseSens = !caseSens;
       caseBtn.classList.toggle("active", caseSens);
       run();
     });
-
     input.addEventListener("input", run);
 
     document.querySelectorAll("[data-try-pattern]").forEach((btn) => {
