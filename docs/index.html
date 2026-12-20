@@ -4,15 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>בזק (Bazaq) — מוצאים כל קובץ במחשב בשבריר שנייה</title>
-  <meta name="description" content="בזק היא תוכנה קלה וחינמית למחשב שמחפשת קבצים במהירות הבזק. הורדה אוטומטית של הגרסה העדכנית ביותר ל־Windows 10/11.">
+  <meta name="description" content="בזק היא תוכנה קלה וחינמית למחשב שמחפשת קבצים במהירות הבזק. הורדה אוטומטית של הגרסה העדכנית ל־Windows 10/11.">
   <link rel="icon" type="image/png" href="./assets/bazaq-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Rubik:wght@500;600;700&display=swap" rel="stylesheet">
   <script>
     (function () {
       try {
-        var t = localStorage.getItem("bazaq_site_theme_v2");
+        var t = localStorage.getItem("bazaq_site_theme_v3");
         if (t === "light") document.documentElement.classList.remove("dark");
         else document.documentElement.classList.add("dark");
       } catch (e) {}
@@ -22,7 +22,7 @@
 </head>
 <body>
 
-  <!-- Top Bar -->
+  <!-- Strict 3-Zone Header -->
   <header class="site-header">
     <div class="container header-inner">
       <a href="#top" class="brand">
@@ -31,50 +31,37 @@
       </a>
 
       <nav class="site-nav" aria-label="ניווט ראשי">
-        <a href="#features" class="nav-link">יכולות</a>
-        <a href="#demo" class="nav-link">נסו בעצמכם</a>
+        <a href="#try" class="nav-link">נסו בעצמכם</a>
+        <a href="#features" class="nav-link">איך זה עובד</a>
         <a href="./guide.html" class="nav-link">מדריך חיפוש</a>
         <a href="#download" class="nav-link">הורדה</a>
       </nav>
 
-      <div class="header-action" style="gap: 10px;">
-        <button type="button" class="icon-btn" data-theme-toggle aria-label="מעבר לתצוגה בהירה" title="מעבר לתצוגה בהירה">
-          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
-        <a href="#download" class="btn btn-primary btn-sm">הורדה</a>
+      <div class="header-cta">
+        <a href="#download" class="btn btn-primary btn-sm">הורדת בזק</a>
       </div>
     </div>
   </header>
 
   <main id="top">
 
-    <!-- Hero & Perspective Stage -->
-    <div class="hero-wrap">
-      <div class="hero-bg" aria-hidden="true"></div>
+    <!-- Studio Hero -->
+    <section class="hero-section">
       <div class="container">
-        <section class="hero">
-          <div class="hero-kicker">
+        <div class="hero-copy">
+          <div class="hero-meta">
             <span id="hero-version" class="tabular">גרסה v1.4.7</span>
             <span class="sep" aria-hidden="true">·</span>
-            <span id="hero-date" class="tabular">Windows 10 / 11</span>
+            <span id="hero-size" class="tabular">2.2 MB</span>
             <span class="sep" aria-hidden="true">·</span>
-            <span id="hero-size" class="tabular">~2.2 MB</span>
+            <span id="hero-date" class="tabular">Windows 10 / 11</span>
           </div>
 
-          <h1 class="hero-title">
-            מוצאים כל קובץ.
-            <span class="accent">בפחות ממצמוץ.</span>
-          </h1>
+          <h1 class="hero-title">החיפוש שהיה חסר למחשב שלך.</h1>
 
-          <p class="hero-subtitle">
-            בזק היא תוכנה קלה וחינמית למחשב שמחליפה את החיפוש האיטי של Windows.
-            מקלידים מילה מהשם — והקובץ כבר מול העיניים, בלי לחכות ובלי להסתבך.
+          <p class="hero-lead">
+            בזק היא תוכנה קלה וחינמית שמחליפה את החיפוש האיטי של Windows.
+            מקלידים מילה אחת מהשם — והקובץ כבר מול העיניים.
           </p>
 
           <div class="hero-actions">
@@ -91,72 +78,82 @@
               <span aria-hidden="true">←</span>
             </a>
           </div>
+        </div>
 
-          <div class="hero-meta">
-            <span>עובד ישירות מהמחשב — בלי לשלוח כלום לאינטרנט</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <a id="hero-release-link" href="https://github.com/Tzadikvtovlo/Bazaq/releases/tag/v1.4.7" target="_blank" rel="noopener noreferrer" class="text-link" style="font-size:inherit;">מה חדש בגרסה?</a>
+        <!-- Toolbar above real app bezel -->
+        <div class="stage-bar">
+          <div class="segmented" role="tablist" aria-label="תצוגות אמיתיות מתוך בזק">
+            <button type="button" class="seg-btn" data-showcase="list_light" role="tab">רשימה · בהיר</button>
+            <button type="button" class="seg-btn" data-showcase="tiles_light" role="tab">קוביות · בהיר</button>
+            <button type="button" class="seg-btn active" data-showcase="tiles_dark" role="tab">קוביות · כהה</button>
           </div>
-        </section>
-
-        <!-- Product Stage -->
-        <div class="stage-wrap">
-          <div class="stage-toolbar">
-            <div class="segmented" role="tablist" aria-label="תצוגות לדוגמה">
-              <button type="button" class="seg-btn" data-showcase="list_light" role="tab">רשימה · בהיר</button>
-              <button type="button" class="seg-btn" data-showcase="tiles_light" role="tab">קוביות · בהיר</button>
-              <button type="button" class="seg-btn active" data-showcase="tiles_dark" role="tab">קוביות · כהה</button>
-            </div>
-            <div class="toolbar-right">
-              <span>צילומי מסך אמיתיים עם קבצי דוגמה בלבד</span>
-            </div>
-          </div>
-
-          <div class="perspective-box">
-            <div id="showcase-frame" class="showcase-frame">
-              <div class="showcase-stage">
-                <img src="./assets/list_light.png" alt="בזק בתצוגת רשימה בהירה" class="showcase-img" data-view="list_light" width="1144" height="722">
-                <img src="./assets/tiles_light.png" alt="בזק בתצוגת קוביות בהירה" class="showcase-img" data-view="tiles_light" width="1144" height="722">
-                <img src="./assets/tiles_dark.png" alt="בזק בתצוגת קוביות כהה" class="showcase-img active" data-view="tiles_dark" width="1144" height="722">
-              </div>
-              <div class="showcase-caption">
-                <span id="showcase-caption">תצוגת קוביות במצב כהה — נוח לעיניים, מותאם אוטומטית למצב המערכת</span>
-                <span class="tabular">חיפוש חי תוך כדי הקלדה</span>
-              </div>
-            </div>
+          <div class="stage-right">
+            <button type="button" class="icon-toggle" data-theme-toggle aria-label="מעבר למצב בהיר">
+              <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+              </svg>
+              <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+              <span class="theme-label">מצב בהיר</span>
+            </button>
           </div>
         </div>
-      </div>
-    </div>
 
-    <!-- Live Search Sandbox right on Homepage -->
-    <section id="demo" class="section">
+        <!-- Realistic Window Bezel -->
+        <div class="window-bezel">
+          <div class="window-chrome" aria-hidden="true">
+            <span class="mono" style="font-size:0.78rem;">בזק (Bazaq)</span>
+            <div class="window-dots"><span></span><span></span><span></span></div>
+          </div>
+          <div class="showcase-stage">
+            <img src="./assets/list_light.png" alt="בזק בתצוגת רשימה בהירה" class="showcase-img" data-view="list_light" width="1144" height="722">
+            <img src="./assets/tiles_light.png" alt="בזק בתצוגת קוביות בהירה" class="showcase-img" data-view="tiles_light" width="1144" height="722">
+            <img src="./assets/tiles_dark.png" alt="בזק בתצוגת קוביות כהה" class="showcase-img active" data-view="tiles_dark" width="1144" height="722">
+          </div>
+        </div>
+
+        <div class="showcase-foot">
+          <span id="showcase-caption">תצוגת קוביות במצב כהה — נוח לעיניים, מותאם אוטומטית למצב המערכת</span>
+          <a id="hero-release-link" href="https://github.com/Tzadikvtovlo/Bazaq/releases/tag/v1.4.7" target="_blank" rel="noopener noreferrer" class="text-link" style="font-size:0.86rem;">מה התחדש בגרסה האחרונה?</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Search Playground -->
+    <section id="try" class="section">
       <div class="container">
-        <div class="section-head reveal">
-          <div class="section-kicker">הדגמה חיה</div>
-          <h2 class="section-title">נסו איך בזק מוצאת קבצים — כבר עכשיו</h2>
+        <div class="section-intro reveal">
+          <div class="kicker">נסו בעצמכם</div>
+          <h2 class="section-title">איך זה מרגיש? נסו כבר כאן.</h2>
           <p class="section-desc">
-            הקלידו מילה, סיומת או שילוב של שתי מילים (בלי צורך לזכור איפה הקובץ שמור), וראו איך התוצאות מסתננות מיד.
+            הקלידו מילה, סיומת או שילוב של שתי מילים (בכל סדר) וראו איך רשימת הקבצים לדוגמה מסתננת מיד.
           </p>
         </div>
 
-        <div class="demo-shell reveal">
-          <div class="demo-bar">
-            <input id="tester-input" type="search" class="demo-input" placeholder="לדוגמה: דוח 2026 או *.pdf" autocomplete="off" spellcheck="false" aria-label="שדה ניסיון חיפוש">
+        <div class="playground reveal">
+          <div class="playground-top">
+            <div class="search-field-wrap">
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input id="tester-input" type="search" class="search-input" placeholder="לדוגמה: דוח 2026 או *.pdf" autocomplete="off" spellcheck="false" aria-label="שדה ניסיון חיפוש">
+            </div>
             <button type="button" id="tester-regex" class="toggle-btn ltr" title="חיפוש מתקדם (Regex)">.*</button>
             <button type="button" id="tester-case" class="toggle-btn ltr" title="התחשב באותיות גדולות/קטנות">Aa</button>
           </div>
-          <div class="demo-presets">
-            <span>לחיצה מהירה לדוגמה:</span>
+          <div class="playground-presets">
+            <span>דוגמאות בלחיצה:</span>
             <button type="button" class="preset-btn" data-try-pattern="דוח 2026" data-no-scroll="true">דוח 2026</button>
-            <button type="button" class="preset-btn" data-try-pattern="*.pdf" data-no-scroll="true">כל קבצי ה־PDF</button>
+            <button type="button" class="preset-btn" data-try-pattern="*.pdf" data-no-scroll="true">קבצי PDF</button>
             <button type="button" class="preset-btn" data-try-pattern="חשבונית_*.pdf" data-no-scroll="true">חשבוניות PDF</button>
             <button type="button" class="preset-btn" data-try-pattern="*.jpg" data-no-scroll="true">תמונות JPG</button>
-            <button type="button" class="preset-btn" data-try-pattern="2025" data-no-scroll="true">קבצים מ־2025</button>
             <button type="button" class="preset-btn" data-try-pattern="^(IMG|דוח)" data-try-regex="true" data-no-scroll="true">מתחיל ב־IMG או דוח</button>
             <button type="button" class="preset-btn" data-try-pattern="" data-no-scroll="true">נקה</button>
           </div>
-          <div class="demo-results">
+          <div class="playground-body">
             <div id="tester-status" class="demo-status"></div>
             <div id="tester-list" class="demo-grid"></div>
           </div>
@@ -164,188 +161,157 @@
       </div>
     </section>
 
-    <!-- Asymmetric Bento Features -->
+    <!-- Editorial Feature Narrative -->
     <section id="features" class="section">
       <div class="container">
-        <div class="section-head reveal">
-          <div class="section-kicker">למה משתמשים אוהבים את בזק</div>
-          <h2 class="section-title">פשוט, נקי ומגיב בלי לחשוב פעמיים</h2>
-          <p class="section-desc">
-            בלי מסכים עמוסים ובלי הגדרות מסובכות. רק הכלים שעוזרים למצוא את הקובץ שצריך ולחזור לעבודה.
-          </p>
+        <div class="section-intro reveal">
+          <div class="kicker">איך זה עובד</div>
+          <h2 class="section-title">פשוט ביום־יום. מדויק כשצריך יותר.</h2>
         </div>
 
-        <div class="bento-grid">
-          <!-- Wide 7 -->
-          <article class="bento-card wide reveal">
-            <div class="bento-visual" aria-hidden="true">
-              <svg width="240" height="72" viewBox="0 0 240 72" fill="none">
-                <rect x="16" y="14" width="208" height="10" rx="5" fill="currentColor" opacity="0.16"></rect>
-                <rect x="16" y="14" width="168" height="10" rx="5" fill="currentColor" opacity="0.88"></rect>
-                <rect x="16" y="32" width="180" height="8" rx="4" fill="currentColor" opacity="0.12"></rect>
-                <rect x="16" y="32" width="124" height="8" rx="4" fill="currentColor" opacity="0.55"></rect>
-                <rect x="16" y="48" width="194" height="8" rx="4" fill="currentColor" opacity="0.12"></rect>
-                <rect x="16" y="48" width="84" height="8" rx="4" fill="currentColor" opacity="0.32"></rect>
+        <!-- Feature 01 -->
+        <div class="feature-row reveal">
+          <div>
+            <div class="feature-num">01</div>
+            <h3>מהירות שקטה שלא מכבידה על המחשב</h3>
+            <p>
+              במקום לסרוק שוב ושוב כל תיקייה מחדש, בזק בונה פעם אחת מפת שמות מהירה ומעדכנת שינויים ברקע ברגע שיוצרים, משנים או מוחקים קובץ.
+            </p>
+            <p style="font-size:0.95rem;color:var(--text-3);margin:0;">
+              תומכת בכמה כוננים במקביל, גם בכוננים עמוסים במאות אלפי קבצים.
+            </p>
+          </div>
+          <div class="speed-panel">
+            <div>
+              <div class="speed-item-head">
+                <strong>חיפוש רגיל בתיקיות</strong>
+                <span>סורק מחדש כל תיקייה בכל חיפוש</span>
+              </div>
+              <div class="speed-track"><div class="speed-fill slow"></div></div>
+            </div>
+            <div>
+              <div class="speed-item-head">
+                <strong>בזק</strong>
+                <span>רשימה מוכנה מראש · עדכון חי ברקע</span>
+              </div>
+              <div class="speed-track"><div class="speed-fill fast"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature 02: Interactive Light / Dark Comparison Slider -->
+        <div class="feature-row reverse reveal">
+          <div id="theme-compare" class="compare-wrap" style="--split:50%;">
+            <img src="./assets/tiles_light.png" alt="בזק במצב בהיר" class="compare-img" draggable="false" width="1144" height="722">
+            <div class="compare-overlay">
+              <img src="./assets/tiles_dark.png" alt="בזק במצב כהה" class="compare-img" draggable="false" width="1144" height="722">
+            </div>
+            <div class="compare-divider" aria-hidden="true"></div>
+            <button id="compare-knob" type="button" class="compare-knob" role="slider" aria-label="השוואת מצב בהיר וכהה" aria-valuemin="4" aria-valuemax="96" aria-valuenow="50">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="8 7 3 12 8 17"></polyline>
+                <polyline points="16 7 21 12 16 17"></polyline>
               </svg>
-            </div>
-            <div>
-              <div class="bento-index">01</div>
-              <h3>מהירות שקטה שלא מכבידה על המחשב</h3>
-              <p>
-                במקום לסרוק שוב ושוב כל תיקייה מחדש, בזק קוראת פעם אחת את רשימת הקבצים ומעדכנת שינויים ברקע.
-                גם בכוננים עמוסים במאות אלפי קבצים — התוצאה מופיעה מיד.
-              </p>
-            </div>
-            <div class="bento-detail">
-              <span>תומך בכמה כוננים במקביל</span>
-              <span class="sep" aria-hidden="true">·</span>
-              <span>עדכון אוטומטי כשיוצרים או מוחקים קובץ</span>
-            </div>
-          </article>
+            </button>
+            <span class="compare-label left">בהיר</span>
+            <span class="compare-label right">כהה</span>
+          </div>
+          <div>
+            <div class="feature-num">02</div>
+            <h3>בהיר או כהה, רשימה או קוביות</h3>
+            <p>
+              גררו את הידית על התמונה כדי לראות את שני המצבים האמיתיים של בזק.
+              אייקונים גדולים וחדים בתצוגת קוביות, או שורות נקיות בתצוגת רשימה — ומעבר בלחיצה אחת.
+            </p>
+            <p style="font-size:0.95rem;color:var(--text-3);margin:0;">
+              אפשר גם להתאים אוטומטית למצב המערכת של Windows.
+            </p>
+          </div>
+        </div>
 
-          <!-- Medium 5 -->
-          <article class="bento-card medium reveal">
-            <div class="bento-visual" aria-hidden="true">
-              <svg width="160" height="72" viewBox="0 0 160 72" fill="none">
-                <circle cx="52" cy="36" r="18" stroke="currentColor" stroke-width="2.2" opacity="0.85"></circle>
-                <path d="M52 10v5M52 57v5M26 36h5M73 36h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.45"></path>
-                <path d="M114 20a16 16 0 1 0 14 24 12 12 0 1 1-14-24z" fill="currentColor" opacity="0.82"></path>
-              </svg>
+        <!-- Feature 03 -->
+        <div class="feature-row reveal">
+          <div>
+            <div class="feature-num">03</div>
+            <h3>ממילה אחת פשוטה ועד חיפוש מתקדם</h3>
+            <p>
+              אין צורך ללמוד שום דבר כדי להתחיל. וכשרוצים למצוא דברים מורכבים יותר — כוכבית, סימן שאלה וביטויים רגולריים (Regex) זמינים בלחיצה.
+            </p>
+            <a href="./guide.html" class="text-link">למדריך החיפוש המלא ←</a>
+          </div>
+          <div class="levels-panel">
+            <div class="level-row">
+              <div>
+                <strong>חיפוש יומיומי</strong>
+                <span>שתי מילים בכל סדר בתוך שם הקובץ</span>
+              </div>
+              <code class="code-chip">דוח 2026</code>
             </div>
-            <div>
-              <div class="bento-index">02</div>
-              <h3>מצב בהיר, כהה או לפי המערכת</h3>
-              <p>
-                כפתור אייקון קטן ונקי בפינת החלון מחליף בקלות בין תצוגה בהירה, כהה או התאמה אוטומטית להגדרות Windows.
-              </p>
+            <div class="level-row">
+              <div>
+                <strong>כוכבית וסימן שאלה</strong>
+                <span>מציאת כל הקבצים מסיומת או תבנית</span>
+              </div>
+              <code class="code-chip">חשבונית_*.pdf</code>
             </div>
-            <div class="bento-detail">
-              <span>עיצוב נקי ונוח לעיניים לאורך היום והלילה</span>
+            <div class="level-row">
+              <div>
+                <strong>מצב מתקדם (Regex)</strong>
+                <span>שליטה מלאה למתקדמים בלחיצה על <span class="ltr">.*</span></span>
+              </div>
+              <code class="code-chip">\.(jpg|png)$</code>
             </div>
-          </article>
-
-          <!-- Half 6 -->
-          <article class="bento-card half reveal">
-            <div class="bento-visual" aria-hidden="true">
-              <svg width="210" height="72" viewBox="0 0 210 72" fill="none">
-                <rect x="20" y="14" width="22" height="20" rx="5" fill="currentColor" opacity="0.82"></rect>
-                <rect x="48" y="14" width="22" height="20" rx="5" fill="currentColor" opacity="0.48"></rect>
-                <rect x="76" y="14" width="22" height="20" rx="5" fill="currentColor" opacity="0.28"></rect>
-                <rect x="20" y="40" width="22" height="20" rx="5" fill="currentColor" opacity="0.32"></rect>
-                <rect x="48" y="40" width="22" height="20" rx="5" fill="currentColor" opacity="0.66"></rect>
-                <rect x="76" y="40" width="22" height="20" rx="5" fill="currentColor" opacity="0.2"></rect>
-                <line x1="118" y1="20" x2="190" y2="20" stroke="currentColor" stroke-width="5" stroke-linecap="round" opacity="0.72"></line>
-                <line x1="118" y1="36" x2="176" y2="36" stroke="currentColor" stroke-width="5" stroke-linecap="round" opacity="0.42"></line>
-                <line x1="118" y1="52" x2="184" y2="52" stroke="currentColor" stroke-width="5" stroke-linecap="round" opacity="0.26"></line>
-              </svg>
-            </div>
-            <div>
-              <div class="bento-index">03</div>
-              <h3>רשימה מסודרת או קוביות חדות</h3>
-              <p>
-                מעדיפים לראות את הפרטים בשורה? בחרו רשימה. מעדיפים לזהות קבצים בעין? עברו לקוביות עם אייקונים גדולים וחדים וגלילה חלקה.
-              </p>
-            </div>
-            <div class="bento-detail">
-              <span>מיון בלחיצה לפי שם, גודל, תאריך או סוג</span>
-            </div>
-          </article>
-
-          <!-- Half 6 -->
-          <article class="bento-card half reveal">
-            <div class="bento-visual" aria-hidden="true">
-              <svg width="210" height="72" viewBox="0 0 210 72" fill="none">
-                <circle cx="72" cy="36" r="18" stroke="currentColor" stroke-width="2.6" opacity="0.9"></circle>
-                <line x1="86" y1="49" x2="100" y2="62" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.9"></line>
-                <text x="122" y="42" fill="currentColor" font-family="JetBrains Mono, monospace" font-size="18" font-weight="600" opacity="0.78">*.pdf</text>
-              </svg>
-            </div>
-            <div>
-              <div class="bento-index">04</div>
-              <h3>פשוט למתחילים, גמיש למתקדמים</h3>
-              <p>
-                אפשר פשוט להקליד חלק מהשם בעברית או באנגלית. וכשצריך משהו מדויק יותר — כוכבית (<code class="code-chip">*</code>), סימן שאלה (<code class="code-chip">?</code>) או Regex מחכים בלחיצה.
-              </p>
-            </div>
-            <div class="bento-detail">
-              <a href="./guide.html" class="text-link">למדריך המלא עם דוגמאות ←</a>
-            </div>
-          </article>
-
-          <!-- Third 4 -->
-          <article class="bento-card reveal">
-            <div>
-              <div class="bento-index">05</div>
-              <h3>סינון לפי סוג, גודל ותאריך</h3>
-              <p>
-                מחפשים רק מסמכים? רק תמונות? קובץ גדול מ־100 מגה? סינון מהיר בראש החלון מצמצם את הרשימה בשנייה.
-              </p>
-            </div>
-            <div class="bento-detail">
-              <span>מסמכים · תמונות · אודיו · וידאו · ארכיונים · תוכנות</span>
-            </div>
-          </article>
-
-          <!-- Third 4 -->
-          <article class="bento-card reveal">
-            <div>
-              <div class="bento-index">06</div>
-              <h3>הקבצים שלכם נשארים שלכם</h3>
-              <p>
-                בזק עובדת לגמרי מקומית על המחשב שלכם. אין חשבון, אין הרשמה, ואין שליחה של שמות קבצים לשום שרת.
-              </p>
-            </div>
-            <div class="bento-detail">
-              <span>פרטיות מלאה · 100% אופליין</span>
-            </div>
-          </article>
-
-          <!-- Third 4 -->
-          <article class="bento-card reveal">
-            <div>
-              <div class="bento-index">07</div>
-              <h3>קלה בפתיחה ומיידית בסגירה</h3>
-              <p>
-                עולה בזריזות, נפתחת מהמגש שליד השעון כשצריך אותה, ונסגרת מיד בלי להיתקע ברקע.
-              </p>
-            </div>
-            <div class="bento-detail">
-              <span>מותאם ל־Windows 10 ו־Windows 11</span>
-            </div>
-          </article>
+          </div>
         </div>
       </div>
     </section>
 
+    <!-- Quiet Trust Strip -->
+    <div class="trust-strip">
+      <div class="container trust-grid reveal">
+        <div class="trust-item">
+          <strong>נשאר 100% במחשב שלך</strong>
+          <span>אין חשבון, אין הרשמה ואין חיבור לשרת. שמות הקבצים שלכם לא עוזבים את המחשב.</span>
+        </div>
+        <div class="trust-item">
+          <strong>קלילה וסגירה מיידית</strong>
+          <span>עולה בזריזות, נפתחת מהמגש שליד השעון כשצריך, ונסגרת ברגע בלי להיתקע ברקע.</span>
+        </div>
+        <div class="trust-item">
+          <strong>בחירה בין קבוע לנייד</strong>
+          <span>קובץ הורדה אחד קטן (2.2 MB) שנותן לבחור בין התקנה מסודרת לקובץ נייד יחיד.</span>
+        </div>
+      </div>
+    </div>
+
     <!-- Download Hub -->
     <section id="download" class="section">
       <div class="container">
-        <div class="section-head reveal">
-          <div class="section-kicker">הורדה ישירה</div>
-          <h2 class="section-title">תמיד הגרסה הכי עדכנית</h2>
+        <div class="section-intro reveal">
+          <div class="kicker">הורדה ישירה</div>
+          <h2 class="section-title">תמיד הגרסה הכי עדכנית.</h2>
           <p class="section-desc">
-            הדף הזה מושך את הקבצים אוטומטית מהגרסה האחרונה שפורסמה. בכל פעם שיוצא עדכון — כפתורי ההורדה כאן מתעדכנים לבד.
+            כפתורי ההורדה מתעדכנים אוטומטית מהגרסה האחרונה שפורסמה ב־GitHub Releases.
           </p>
         </div>
 
-        <!-- Primary Default Download Card (Lite Choice Setup without .NET 10) -->
-        <div class="dl-primary reveal">
-          <div class="dl-primary-info">
-            <div class="dl-kicker">הורדת ברירת מחדל · מומלץ לרוב המשתמשים</div>
-            <h3>מתקין קליל עם בחירה: קבוע או נייד</h3>
+        <!-- Default Primary Download Row -->
+        <div class="dl-hero-row reveal">
+          <div class="dl-hero-info">
+            <div class="dl-hero-kicker">הורדת ברירת מחדל · מומלץ לרוב המשתמשים</div>
+            <h3>מתקין בחירה קליל (קבוע או נייד)</h3>
             <p>
-              קובץ קטן ומהיר (בלי התלויות הכבדות). בזמן ההפעלה תוכלו לבחור בפשטות:
-              <strong>התקנה קבועה במחשב</strong> עם קיצורי דרך ואפשרות הסרה מסודרת, או <strong>קובץ נייד יחיד</strong> שאפשר להעתיק לכל תיקייה או דיסק־און־קי.
+              קובץ קטן ומהיר — בלי התלויות הכבדות. בהפעלה תוכלו לבחור:
+              <strong>התקנה קבועה במחשב</strong> עם קיצורי דרך ואפשרות הסרה, או <strong>קובץ נייד יחיד</strong> שאפשר לשמור בכל תיקייה או דיסק־און־קי.
             </p>
             <div class="dl-meta">
               <span id="dl-version-label" class="tabular">גרסה עדכנית: v1.4.7</span>
               <span class="sep" aria-hidden="true">·</span>
-              <span id="dl-default-size" class="tabular">~2.2 MB</span>
+              <span id="dl-default-size" class="tabular">2.2 MB</span>
               <span class="sep" aria-hidden="true">·</span>
               <span id="dl-default-file" class="mono ltr" style="font-size:0.8rem;">Bazaq-v1.4.7-Setup.exe</span>
             </div>
           </div>
-
           <a id="dl-default-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Setup.exe" class="btn btn-primary btn-lg">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -356,75 +322,55 @@
           </a>
         </div>
 
-        <!-- Secondary Download Options -->
-        <div class="dl-grid reveal">
-          <div class="dl-card">
+        <!-- Clean Hairline Alternatives List -->
+        <div class="dl-list reveal">
+          <div class="dl-row">
             <div>
               <h4>חבילה מלאה (כולל .NET 10)</h4>
-              <p>מתאימה למחשבים שאין בהם אינטרנט או שלא מותקן עליהם רכיב .NET 10. מתקינה הכל לבד וגם מציעה לבחור בין קבוע לנייד.</p>
-              <div class="dl-meta">
-                <span id="dl-full-size" class="tabular">~62 MB</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span id="dl-full-file" class="mono ltr" style="font-size:0.76rem;">Bazaq-v1.4.7-Full-Setup.exe</span>
-              </div>
+              <p>מתאים למחשבים ללא אינטרנט או כשקפצה הודעה שחסר .NET 10. כוללת את הכל וגם מציעה בחירה בין קבוע לנייד.</p>
             </div>
-            <a id="dl-full-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Full-Setup.exe" class="btn btn-secondary">הורדת החבילה המלאה</a>
+            <div class="dl-row-meta">
+              <span id="dl-full-size" class="tabular">59.4 MB</span>
+              <span id="dl-full-file" class="mono ltr" style="font-size:0.78rem;">Bazaq-v1.4.7-Full-Setup.exe</span>
+            </div>
+            <a id="dl-full-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Full-Setup.exe" class="btn btn-secondary">הורדה</a>
           </div>
 
-          <div class="dl-card">
+          <div class="dl-row">
             <div>
-              <h4>קובץ נייד ישיר</h4>
-              <p>למי שמכיר ומעדיף פשוט להוריד את <code class="code-chip">Bazaq.exe</code> ולהפעיל מיד — בלי אשף התקנה בכלל.</p>
-              <div class="dl-meta">
-                <span id="dl-portable-size" class="tabular">~512 KB</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span id="dl-portable-file" class="mono ltr" style="font-size:0.76rem;">Bazaq-v1.4.7-Portable.exe</span>
-              </div>
+              <h4>קובץ נייד ישיר (ללא אשף)</h4>
+              <p>פשוט הקובץ <code class="code-chip">Bazaq.exe</code> להפעלה ישירה מכל תיקייה או דיסק־און־קי.</p>
             </div>
-            <a id="dl-portable-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Portable.exe" class="btn btn-secondary">הורדת קובץ נייד</a>
+            <div class="dl-row-meta">
+              <span id="dl-portable-size" class="tabular">500 KB</span>
+              <span id="dl-portable-file" class="mono ltr" style="font-size:0.78rem;">Bazaq-v1.4.7-Portable.exe</span>
+            </div>
+            <a id="dl-portable-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Portable.exe" class="btn btn-secondary">הורדה</a>
           </div>
 
-          <div class="dl-card">
+          <div class="dl-row">
             <div>
               <h4>רכיב .NET 10 בלבד</h4>
-              <p>המתקין הרשמי של Microsoft — נדרש רק אם הפעלתם גרסה קלילה וקיבלתם הודעה שחסר רכיב .NET 10.</p>
-              <div class="dl-meta">
-                <span id="dl-runtime-size" class="tabular">~60 MB</span>
-                <span class="sep" aria-hidden="true">·</span>
-                <span id="dl-runtime-file" class="mono ltr" style="font-size:0.76rem;">windowsdesktop-runtime-10.0-win-x64.exe</span>
-              </div>
+              <p>המתקין הרשמי של Microsoft — נדרש רק אם הפעלתם גרסה קלילה וחסר לכם הרכיב במחשב.</p>
             </div>
-            <a id="dl-runtime-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/windowsdesktop-runtime-10.0-win-x64.exe" class="btn btn-secondary">הורדת הרכיב</a>
+            <div class="dl-row-meta">
+              <span id="dl-runtime-size" class="tabular">57.2 MB</span>
+              <span id="dl-runtime-file" class="mono ltr" style="font-size:0.78rem;">windowsdesktop-runtime-10.0-win-x64.exe</span>
+            </div>
+            <a id="dl-runtime-btn" href="https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/windowsdesktop-runtime-10.0-win-x64.exe" class="btn btn-secondary">הורדה</a>
           </div>
         </div>
 
-        <!-- Simple Helper -->
-        <div class="which-guide reveal">
-          <div class="which-item">
-            <strong>לא בטוחים מה להוריד?</strong>
-            <span>התחילו מכפתור ״הורדת בזק״ למעלה. הוא שוקל מעט ומאפשר לבחור בקלות בין התקנה קבועה לניידת.</span>
-          </div>
-          <div class="which-item">
-            <strong>קפצה הודעה שחסר .NET 10?</strong>
-            <span>הורידו את ״החבילה המלאה״ או את ״רכיב .NET 10 בלבד״, התקינו פעם אחת, והכל יעבוד חלק.</span>
-          </div>
-          <div class="which-item">
-            <strong>רוצים לקחת את התוכנה איתכם?</strong>
-            <span>בחרו באשף ההתקנה את האפשרות הניידת (או הורידו את הקובץ הנייד הישיר) ושמרו על דיסק־און־קי.</span>
-          </div>
-        </div>
-
-        <!-- Auto-updated release notes -->
         <details class="release-notes reveal">
           <summary>
             <span>מה התחדש בגרסה האחרונה?</span>
-            <span style="font-size:0.85rem;color:var(--text-muted);">לחצו להצגה</span>
+            <span style="font-size:0.86rem;color:var(--text-3);">לחצו להצגה</span>
           </summary>
           <div id="release-notes-body" class="release-notes-body">טוען פרטי גרסה...</div>
         </details>
 
-        <div class="dl-note reveal">
-          <span>כל הקישורים מושכים ישירות את הגרסה האחרונה מ־GitHub Releases.</span>
+        <div class="dl-foot reveal">
+          <span>כל הקבצים נמשכים ישירות מהגרסה האחרונה ב־GitHub Releases.</span>
           <a id="release-page-link" href="https://github.com/Tzadikvtovlo/Bazaq/releases/latest" target="_blank" rel="noopener noreferrer" class="text-link">לכל הגרסאות ב־GitHub ←</a>
         </div>
       </div>
@@ -432,16 +378,12 @@
 
     <!-- Guide Callout -->
     <section class="section">
-      <div class="container">
-        <div class="guide-callout reveal">
-          <div>
-            <h2>רוצים להכיר את כל הטריקים של החיפוש?</h2>
-            <p>
-              הכנו מדריך ברור בעברית פשוטה שמסביר איך להשתמש בכוכבית (<code class="code-chip">*</code>), סימן שאלה (<code class="code-chip">?</code>), חיפוש לפי סוג וגודל — וגם טבלת כללים מלאה למתקדמים (Regex) עם אפשרות לנסות כל דוגמה במקום.
-            </p>
-          </div>
-          <a href="./guide.html" class="btn btn-primary btn-lg">למדריך החיפוש ←</a>
+      <div class="container callout-row reveal">
+        <div>
+          <h2>רוצים לדעת את כל הטריקים של החיפוש?</h2>
+          <p>מדריך פשוט בעברית לכל הכללים: חיפוש יומיומי, כוכבית, סימן שאלה, סינון לפי סוג וגודל ומדריך Regex מלא עם אזור ניסיון.</p>
         </div>
+        <a href="./guide.html" class="btn btn-primary btn-lg">למדריך החיפוש ←</a>
       </div>
     </section>
 
@@ -452,8 +394,8 @@
       <div>בזק (Bazaq) · חינמי לשימוש אישי · Windows 10 / 11</div>
       <div class="footer-links">
         <a href="./guide.html">מדריך חיפוש</a>
-        <a href="https://github.com/Tzadikvtovlo/Bazaq" target="_blank" rel="noopener noreferrer">עמוד GitHub</a>
-        <a href="https://github.com/Tzadikvtovlo/Bazaq/releases" target="_blank" rel="noopener noreferrer">היסטוריית גרסאות</a>
+        <a href="https://github.com/Tzadikvtovlo/Bazaq" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Tzadikvtovlo/Bazaq/releases" target="_blank" rel="noopener noreferrer">גרסאות</a>
         <a href="https://github.com/Tzadikvtovlo/Bazaq/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">רישיון שימוש</a>
       </div>
     </div>

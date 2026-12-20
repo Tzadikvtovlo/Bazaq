@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>מדריך החיפוש של בזק — מהקל ביותר ועד מתקדם</title>
-  <meta name="description" content="מדריך פשוט וברור לחיפוש קבצים בבזק: חיפוש רגיל, כוכבית (*), סימן שאלה (?), סינון לפי סוג וגודל, ומדריך Regex מלא עם אזור ניסיון חי.">
+  <title>מדריך החיפוש של בזק — מהפשוט ביותר ועד Regex</title>
+  <meta name="description" content="מדריך פשוט וברור לחיפוש קבצים בבזק: מילים חופשיות, כוכבית (*), סימן שאלה (?), סינון לפי סוג וגודל, וכל כללי Regex עם אזור ניסיון חי.">
   <link rel="icon" type="image/png" href="./assets/bazaq-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Rubik:wght@500;600;700&display=swap" rel="stylesheet">
   <script>
     (function () {
       try {
-        var t = localStorage.getItem("bazaq_site_theme_v2");
+        var t = localStorage.getItem("bazaq_site_theme_v3");
         if (t === "light") document.documentElement.classList.remove("dark");
         else document.documentElement.classList.add("dark");
       } catch (e) {}
@@ -22,7 +22,6 @@
 </head>
 <body>
 
-  <!-- Top Bar -->
   <header class="site-header">
     <div class="container header-inner">
       <a href="./index.html" class="brand">
@@ -32,22 +31,13 @@
 
       <nav class="site-nav" aria-label="ניווט ראשי">
         <a href="./index.html" class="nav-link">דף הבית</a>
-        <a href="./index.html#features" class="nav-link">יכולות</a>
+        <a href="./index.html#features" class="nav-link">איך זה עובד</a>
         <a href="./guide.html" class="nav-link active">מדריך חיפוש</a>
         <a href="./index.html#download" class="nav-link">הורדה</a>
       </nav>
 
-      <div class="header-action" style="gap: 10px;">
-        <button type="button" class="icon-btn" data-theme-toggle aria-label="מעבר לתצוגה בהירה" title="מעבר לתצוגה בהירה">
-          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        </button>
-        <a href="./index.html#download" class="btn btn-primary btn-sm">הורדה</a>
+      <div class="header-cta">
+        <a href="./index.html#download" class="btn btn-primary btn-sm">הורדת בזק</a>
       </div>
     </div>
   </header>
@@ -56,11 +46,21 @@
     <div class="container guide-hero-top">
       <div>
         <h1>מדריך החיפוש של בזק</h1>
-        <p>
-          התחלה קלה שכל אחד מבין תוך דקה — והסבר מלא על כל הכללים למתקדמים כשצריך דיוק של מנתח.
-        </p>
+        <p>הסבר פשוט וברור שכל אחד מבין תוך דקה — יחד עם טבלת כללים מלאה למתקדמים (Regex).</p>
       </div>
-      <a href="./index.html#download" class="btn btn-secondary">חזרה לדף ההורדה</a>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button type="button" class="icon-toggle" data-theme-toggle aria-label="מעבר למצב בהיר">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <span class="theme-label">מצב בהיר</span>
+        </button>
+        <a href="./index.html#download" class="btn btn-secondary btn-sm">חזרה להורדה</a>
+      </div>
     </div>
   </section>
 
@@ -72,55 +72,37 @@
       <a href="#sandbox" class="toc-link">אזור ניסיון חי</a>
       <a href="#filters" class="toc-link">סינון לפי סוג וגודל</a>
       <a href="#regex" class="toc-link">חיפוש מתקדם (Regex)</a>
-      <a href="#recipes" class="toc-link">דוגמאות מוכנות להעתקה</a>
-      <a href="#tips" class="toc-link">טיפים וקיצורי מקלדת</a>
+      <a href="#recipes" class="toc-link">דוגמאות מוכנות</a>
+      <a href="#tips" class="toc-link">טיפים שימושיים</a>
     </aside>
 
     <div class="guide-content">
 
-      <!-- Basics -->
       <section id="basics" class="guide-block">
         <h2>התחלה פשוטה (לרוב החיפושים זה כל מה שצריך)</h2>
-        <p>
-          פשוט הקלידו חלק משם הקובץ. לא צריך לזכור את ההתחלה, לא צריך לכתוב את הסיומת, ולא משנה אם אותיות באנגלית הן גדולות או קטנות.
-        </p>
+        <p>פשוט הקלידו חלק משם הקובץ. לא צריך לזכור את ההתחלה, לא צריך לכתוב סיומת, ולא משנה אם אותיות באנגלית גדולות או קטנות.</p>
 
         <div class="table-wrap">
           <table class="clean-table">
             <thead>
-              <tr>
-                <th>מה מקלידים</th>
-                <th>מה בזק תמצא</th>
-              </tr>
+              <tr><th>מה מקלידים</th><th>מה בזק תמצא</th></tr>
             </thead>
             <tbody>
-              <tr>
-                <td><code class="code-chip">חשבונית</code></td>
-                <td>כל קובץ שהמילה <strong>חשבונית</strong> מופיעה איפשהו בשם שלו.</td>
-              </tr>
-              <tr>
-                <td><code class="code-chip">דוח 2026</code></td>
-                <td>כל קובץ שיש בו גם את המילה <strong>דוח</strong> וגם את <strong>2026</strong> — לא משנה באיזה סדר.</td>
-              </tr>
-              <tr>
-                <td><code class="code-chip">logo</code></td>
-                <td>תמצא גם <strong>Logo.png</strong>, גם <strong>my_logo_v2.svg</strong> וגם <strong>LOGO.jpg</strong>.</td>
-              </tr>
+              <tr><td><code class="code-chip">חשבונית</code></td><td>כל קובץ שהמילה <strong>חשבונית</strong> מופיעה איפשהו בשם שלו.</td></tr>
+              <tr><td><code class="code-chip">דוח 2026</code></td><td>כל קובץ שיש בו גם <strong>דוח</strong> וגם <strong>2026</strong> — לא משנה באיזה סדר.</td></tr>
+              <tr><td><code class="code-chip">logo</code></td><td>תמצא גם <strong>Logo.png</strong>, גם <strong>my_logo_v2.svg</strong> וגם <strong>LOGO.jpg</strong>.</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="guide-note">
-          <strong>טיפ חשוב:</strong> לחיצה על כפתור <code class="code-chip">Aa</code> ליד שורת החיפוש תגרום לבזק להתייחס להבדל בין אותיות גדולות וקטנות באנגלית (למשל למצוא רק <code class="code-chip">IMG</code> ולא <code class="code-chip">img</code>).
+          <strong>טיפ:</strong> לחיצה על <code class="code-chip">Aa</code> בשורת החיפוש תגרום לבזק להתחשב בהבדל בין אותיות גדולות וקטנות באנגלית.
         </div>
       </section>
 
-      <!-- Wildcards -->
       <section id="wildcards" class="guide-block">
         <h2>כוכבית (<span class="ltr">*</span>) וסימן שאלה (<span class="ltr">?</span>)</h2>
-        <p>
-          שני תווים קטנים שעוזרים לכם כשאתם זוכרים רק חלק מהשם או רוצים למצוא את כל הקבצים מסוג מסוים:
-        </p>
+        <p>שני תווים קטנים שעוזרים כשזוכרים רק חלק מהשם או רוצים למצוא את כל הקבצים מסוג מסוים:</p>
 
         <div class="simple-cards">
           <div class="simple-card">
@@ -136,125 +118,76 @@
           <div class="simple-card">
             <div class="big-sym">*.*</div>
             <h4>כוכבית נקודה כוכבית</h4>
-            <p>מוצא כל קובץ שיש לו סיומת (כלומר מכיל נקודה בשם), ומדלג על קבצים בלי סיומת.</p>
+            <p>מוצא כל קובץ שיש לו סיומת (כלומר נקודה בשם), ומדלג על קבצים בלי סיומת.</p>
           </div>
         </div>
 
         <div class="table-wrap">
           <table class="clean-table">
-            <thead>
-              <tr>
-                <th>דוגמה</th>
-                <th>הסבר במילים פשוטות</th>
-              </tr>
-            </thead>
+            <thead><tr><th>דוגמה</th><th>הסבר פשוט</th></tr></thead>
             <tbody>
-              <tr>
-                <td><button type="button" class="copy-pattern" data-try-pattern="*.pdf" data-copy="*.pdf">*.pdf</button></td>
-                <td>כל הקבצים שמסתיימים ב־<code class="code-chip">.pdf</code>.</td>
-              </tr>
-              <tr>
-                <td><button type="button" class="copy-pattern" data-try-pattern="חשבונית_*.pdf" data-copy="חשבונית_*.pdf">חשבונית_*.pdf</button></td>
-                <td>כל קובץ שמתחיל ב־<strong>חשבונית_</strong> ומסתיים ב־<strong>.pdf</strong>.</td>
-              </tr>
-              <tr>
-                <td><button type="button" class="copy-pattern" data-try-pattern="*2026*" data-copy="*2026*">*2026*</button></td>
-                <td>כל קובץ שהטקסט <strong>2026</strong> מופיע בו איפשהו.</td>
-              </tr>
-              <tr>
-                <td><button type="button" class="copy-pattern" data-try-pattern="דוח_שנתי_202?.pdf" data-copy="דוח_שנתי_202?.pdf">דוח_שנתי_202?.pdf</button></td>
-                <td>מוצא גם <strong>דוח_שנתי_2025.pdf</strong> וגם <strong>דוח_שנתי_2026.pdf</strong>.</td>
-              </tr>
+              <tr><td><button type="button" class="copy-pattern" data-try-pattern="*.pdf" data-copy="*.pdf">*.pdf</button></td><td>כל הקבצים שמסתיימים ב־<code class="code-chip">.pdf</code>.</td></tr>
+              <tr><td><button type="button" class="copy-pattern" data-try-pattern="חשבונית_*.pdf" data-copy="חשבונית_*.pdf">חשבונית_*.pdf</button></td><td>מתחיל ב־<strong>חשבונית_</strong> ומסתיים ב־<strong>.pdf</strong>.</td></tr>
+              <tr><td><button type="button" class="copy-pattern" data-try-pattern="*2026*" data-copy="*2026*">*2026*</button></td><td>כל קובץ שהטקסט <strong>2026</strong> מופיע בו איפשהו.</td></tr>
+              <tr><td><button type="button" class="copy-pattern" data-try-pattern="דוח_שנתי_202?.pdf" data-copy="דוח_שנתי_202?.pdf">דוח_שנתי_202?.pdf</button></td><td>מוצא גם <strong>דוח_שנתי_2025.pdf</strong> וגם <strong>דוח_שנתי_2026.pdf</strong>.</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="guide-note">
-          <strong>שימו לב:</strong> ברגע שמוסיפים <code class="code-chip">*</code> או <code class="code-chip">?</code> למילה, בזק בודקת שהיא מתאימה ל<strong>כל שם הקובץ</strong>. לכן אם רוצים לחפש סיומת <code class="code-chip">pdf</code> בכל מקום — כותבים <code class="code-chip">*.pdf</code> (עם כוכבית בהתחלה).
+          <strong>חשוב לדעת:</strong> ברגע שמוסיפים <code class="code-chip">*</code> או <code class="code-chip">?</code> למילה, בזק בודקת התאמה מול <strong>כל שם הקובץ</strong>. לכן כדי לחפש סיומת בכל קובץ — כתבו <code class="code-chip">*.pdf</code> (עם כוכבית בהתחלה).
         </div>
       </section>
 
-      <!-- Live Sandbox -->
       <section id="sandbox" class="guide-block">
         <h2>אזור ניסיון חי</h2>
-        <p>
-          הקלידו כל דוגמה מהמדריך (או לחצו על כל תבנית כחולה בעמוד) כדי לראות מיד מה היא תופסת מתוך רשימת הקבצים לדוגמה:
-        </p>
-
-        <div class="demo-shell">
-          <div class="demo-bar">
-            <input id="tester-input" type="search" class="demo-input" placeholder="נסו למשל: חשבונית_*.pdf או ^דוח.*2026" autocomplete="off" spellcheck="false" aria-label="בדיקת תבנית חיפוש">
-            <button type="button" id="tester-regex" class="toggle-btn ltr" title="הפעל מצב Regex">.*</button>
-            <button type="button" id="tester-case" class="toggle-btn ltr" title="התחשב באותיות גדולות/קטנות">Aa</button>
+        <p>הקלידו תבנית או לחצו על כל דוגמה כחולה במדריך כדי לראות מיד מה היא תופסת:</p>
+        <div class="playground">
+          <div class="playground-top">
+            <div class="search-field-wrap">
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input id="tester-input" type="search" class="search-input" placeholder="לדוגמה: חשבונית_*.pdf או ^דוח.*2026" autocomplete="off" spellcheck="false" aria-label="בדיקת תבנית חיפוש">
+            </div>
+            <button type="button" id="tester-regex" class="toggle-btn ltr" title="מצב Regex">.*</button>
+            <button type="button" id="tester-case" class="toggle-btn ltr" title="אותיות גדולות/קטנות">Aa</button>
           </div>
-          <div class="demo-results">
+          <div class="playground-body">
             <div id="tester-status" class="demo-status"></div>
             <div id="tester-list" class="demo-grid"></div>
           </div>
         </div>
       </section>
 
-      <!-- Filters -->
       <section id="filters" class="guide-block">
         <h2>סינון לפי סוג קובץ וגודל</h2>
-        <p>
-          לא צריך לזכור רשימות ארוכות של סיומות. בבזק יש קטגוריות מוכנות שאפשר לבחור בלחיצה:
-        </p>
-
+        <p>לא צריך לזכור סיומות בעל־פה — בזק כוללת קטגוריות מוכנות לבחירה מהירה:</p>
         <div class="table-wrap">
           <table class="clean-table">
-            <thead>
-              <tr>
-                <th>קטגוריה</th>
-                <th>מה כלול בה</th>
-              </tr>
-            </thead>
+            <thead><tr><th>קטגוריה</th><th>סיומות כלולות</th></tr></thead>
             <tbody>
-              <tr>
-                <td><strong>מסמכים</strong></td>
-                <td><span class="ltr">.pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .rtf, .csv, .md, .odt, .ods</span></td>
-              </tr>
-              <tr>
-                <td><strong>תמונות</strong></td>
-                <td><span class="ltr">.jpg, .jpeg, .png, .gif, .bmp, .webp, .svg, .ico, .tif, .tiff, .heic, .raw</span></td>
-              </tr>
-              <tr>
-                <td><strong>אודיו</strong></td>
-                <td><span class="ltr">.mp3, .wav, .flac, .aac, .ogg, .wma, .m4a, .opus</span></td>
-              </tr>
-              <tr>
-                <td><strong>וידאו</strong></td>
-                <td><span class="ltr">.mp4, .mkv, .avi, .mov, .wmv, .flv, .webm, .m4v, .mpeg, .mpg</span></td>
-              </tr>
-              <tr>
-                <td><strong>ארכיונים</strong></td>
-                <td><span class="ltr">.zip, .rar, .7z, .tar, .gz, .xz, .iso, .cab</span></td>
-              </tr>
-              <tr>
-                <td><strong>תוכנות</strong></td>
-                <td><span class="ltr">.exe, .msi, .bat, .cmd, .ps1, .msix, .appx</span></td>
-              </tr>
+              <tr><td><strong>מסמכים</strong></td><td><span class="ltr">.pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .rtf, .csv, .md, .odt, .ods</span></td></tr>
+              <tr><td><strong>תמונות</strong></td><td><span class="ltr">.jpg, .jpeg, .png, .gif, .bmp, .webp, .svg, .ico, .tif, .tiff, .heic, .raw</span></td></tr>
+              <tr><td><strong>אודיו</strong></td><td><span class="ltr">.mp3, .wav, .flac, .aac, .ogg, .wma, .m4a, .opus</span></td></tr>
+              <tr><td><strong>וידאו</strong></td><td><span class="ltr">.mp4, .mkv, .avi, .mov, .wmv, .flv, .webm, .m4v, .mpeg, .mpg</span></td></tr>
+              <tr><td><strong>ארכיונים</strong></td><td><span class="ltr">.zip, .rar, .7z, .tar, .gz, .xz, .iso, .cab</span></td></tr>
+              <tr><td><strong>תוכנות</strong></td><td><span class="ltr">.exe, .msi, .bat, .cmd, .ps1, .msix, .appx</span></td></tr>
             </tbody>
           </table>
         </div>
-
-        <p style="margin-top:18px;">
-          בסינון לפי <strong>גודל בערך</strong>, בזק מאפשרת סטייה נוחה של <strong>±15%</strong> (לפחות <strong>±4 KB</strong>) — מצוין כשזוכרים בערך שקובץ שקל ״בסביבות 5 מגה״.
-        </p>
+        <p style="margin-top:16px;">בסינון לפי <strong>גודל בערך</strong> בזק מאפשרת סטייה נוחה של <strong>±15%</strong> (לפחות <strong>±4 KB</strong>).</p>
       </section>
 
-      <!-- Regex -->
       <section id="regex" class="guide-block">
-        <h2>חיפוש מתקדם — Regex (למי שרוצה שליטה מלאה)</h2>
-        <p>
-          כשלוחצים על הכפתור <code class="code-chip">.*</code> בשורת החיפוש, בזק עוברת למצב <strong>Regex</strong> (ביטויים רגולריים מלאים של ‎.NET).
-          גם כאן החיפוש לא מבדיל בין אותיות גדולות וקטנות אלא אם הפעלתם את <code class="code-chip">Aa</code>.
-        </p>
+        <h2>חיפוש מתקדם — Regex</h2>
+        <p>לחיצה על כפתור <code class="code-chip">.*</code> מעבירה למצב Regex (ביטויים רגולריים מלאים של ‎.NET). גם כאן החיפוש לא מבדיל בין אותיות גדולות וקטנות אלא אם הפעלתם את <code class="code-chip">Aa</code>.</p>
 
         <h3>מיקום בשם הקובץ</h3>
         <div class="table-wrap">
           <table class="clean-table">
-            <thead><tr><th>תו</th><th>מה הוא אומר</th><th>דוגמה</th></tr></thead>
+            <thead><tr><th>תו</th><th>משמעות</th><th>דוגמה</th></tr></thead>
             <tbody>
               <tr><td><code class="code-chip">^</code></td><td>תחילת השם</td><td><button type="button" class="copy-pattern" data-try-pattern="^דוח" data-try-regex="true" data-copy="^דוח">^דוח</button> — מתחיל ב־״דוח״</td></tr>
               <tr><td><code class="code-chip">$</code></td><td>סוף השם</td><td><button type="button" class="copy-pattern" data-try-pattern="\.pdf$" data-try-regex="true" data-copy="\.pdf$">\.pdf$</button> — מסתיים ב־.pdf</td></tr>
@@ -269,12 +202,12 @@
             <thead><tr><th>סימון</th><th>מה הוא תופס</th><th>דוגמה</th></tr></thead>
             <tbody>
               <tr><td><code class="code-chip">.</code></td><td>כל תו בודד</td><td><code class="code-chip">a.b</code> תופס axb, a_b, a1b</td></tr>
-              <tr><td><code class="code-chip">\.</code></td><td>נקודה אמיתית (לא ״כל תו״)</td><td><code class="code-chip">\.jpg$</code> רק סיומת .jpg</td></tr>
+              <tr><td><code class="code-chip">\.</code></td><td>נקודה אמיתית</td><td><code class="code-chip">\.jpg$</code> רק סיומת .jpg</td></tr>
               <tr><td><code class="code-chip">\d</code> / <code class="code-chip">\D</code></td><td>ספרה / לא ספרה</td><td><button type="button" class="copy-pattern" data-try-pattern="\d{4}" data-try-regex="true" data-copy="\d{4}">\d{4}</button> — 4 ספרות ברצף</td></tr>
               <tr><td><code class="code-chip">\w</code> / <code class="code-chip">\s</code></td><td>תו מילה / רווח</td><td><code class="code-chip">\s+</code> — רווח אחד או יותר</td></tr>
               <tr><td><code class="code-chip">[abc]</code></td><td>אחד מהתווים שבסוגריים</td><td><code class="code-chip">202[456]</code> — 2024, 2025 או 2026</td></tr>
-              <tr><td><code class="code-chip">[^abc]</code></td><td>כל תו חוץ מאלו שבסוגריים</td><td><code class="code-chip">[^0-9]</code> — כל מה שאינו ספרה</td></tr>
-              <tr><td><code class="code-chip">[0-9]</code> / <code class="code-chip">[a-z]</code></td><td>טווח מספרים או אותיות</td><td><code class="code-chip">[א-ת]+</code> — מילה בעברית</td></tr>
+              <tr><td><code class="code-chip">[^abc]</code></td><td>כל תו חוץ מאלו</td><td><code class="code-chip">[^0-9]</code> — כל מה שאינו ספרה</td></tr>
+              <tr><td><code class="code-chip">[0-9]</code> / <code class="code-chip">[א-ת]</code></td><td>טווח ספרות או אותיות</td><td><code class="code-chip">[א-ת]+</code> — מילה בעברית</td></tr>
             </tbody>
           </table>
         </div>
@@ -293,24 +226,23 @@
           </table>
         </div>
 
-        <h3>בחירה בין אפשרויות (״או״) וקבוצות</h3>
+        <h3>״או״ וקבוצות</h3>
         <div class="table-wrap">
           <table class="clean-table">
             <thead><tr><th>סימון</th><th>משמעות</th><th>דוגמה</th></tr></thead>
             <tbody>
               <tr><td><code class="code-chip">a|b</code></td><td>או a או b</td><td><button type="button" class="copy-pattern" data-try-pattern="\.(jpg|png)$" data-try-regex="true" data-copy="\.(jpg|png)$">\.(jpg|png)$</button> — תמונות jpg או png</td></tr>
-              <tr><td><code class="code-chip">(...)</code></td><td>קיבוץ חלקים ביחד</td><td><button type="button" class="copy-pattern" data-try-pattern="^(IMG|דוח)" data-try-regex="true" data-copy="^(IMG|דוח)">^(IMG|דוח)</button> — מתחיל ב־IMG או דוח</td></tr>
-              <tr><td><code class="code-chip">(?:...)</code></td><td>קיבוץ בלי שמירה לזיכרון</td><td><code class="code-chip">(?:zip|rar)$</code> — ארכיונים</td></tr>
+              <tr><td><code class="code-chip">(...)</code></td><td>קיבוץ</td><td><button type="button" class="copy-pattern" data-try-pattern="^(IMG|דוח)" data-try-regex="true" data-copy="^(IMG|דוח)">^(IMG|דוח)</button> — מתחיל ב־IMG או דוח</td></tr>
+              <tr><td><code class="code-chip">(?:...)</code></td><td>קיבוץ ללא שמירה</td><td><code class="code-chip">(?:zip|rar)$</code> — ארכיונים</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="guide-note">
-          <strong>בטיחות ומהירות:</strong> בזק מגבילה כל ביטוי Regex לזמן חישוב קצר (250ms) כדי שתבנית כבדה בטעות לא תתקע את המחשב. אם הקלדתם תו מיוחד שתרצו לחפש פשוט כמו שהוא (כמו <code class="code-chip">.</code>, <code class="code-chip">(</code>, <code class="code-chip">+</code>, <code class="code-chip">$</code>) — הוסיפו לפניו <code class="code-chip">\</code>.
+          <strong>בטיחות ומהירות:</strong> בזק מגבילה כל ביטוי Regex לזמן חישוב קצר (250ms) כדי שתבנית כבדה בטעות לא תתקע את המחשב. כדי לחפש תו מיוחד פשוט כמו שהוא (כמו <code class="code-chip">.</code> או <code class="code-chip">+</code>) הוסיפו לפניו <code class="code-chip">\</code>.
         </div>
       </section>
 
-      <!-- Recipes -->
       <section id="recipes" class="guide-block">
         <h2>דוגמאות מוכנות להעתקה וניסיון</h2>
         <div class="recipe-grid">
@@ -321,7 +253,6 @@
             </div>
             <div class="recipe-desc">מציאת כל התמונות הנפוצות (JPG, PNG, WEBP) בבת אחת.</div>
           </div>
-
           <div class="recipe-card">
             <div class="recipe-top">
               <button type="button" class="copy-pattern" data-copy="\.(zip|rar|7z)$">\.(zip|rar|7z)$</button>
@@ -329,7 +260,6 @@
             </div>
             <div class="recipe-desc">מציאת כל הקבצים הדחוסים / ארכיונים.</div>
           </div>
-
           <div class="recipe-card">
             <div class="recipe-top">
               <button type="button" class="copy-pattern" data-copy="202[56]">202[56]</button>
@@ -337,15 +267,13 @@
             </div>
             <div class="recipe-desc">כל קובץ מהשנים 2025 או 2026.</div>
           </div>
-
           <div class="recipe-card">
             <div class="recipe-top">
               <button type="button" class="copy-pattern" data-copy="^[^.]+$">^[^.]+$</button>
               <button type="button" class="try-btn" data-try-pattern="^[^.]+$" data-try-regex="true">נסה חי</button>
             </div>
-            <div class="recipe-desc">קבצים ללא סיומת בכלל (אין בהם נקודה בשם).</div>
+            <div class="recipe-desc">קבצים ללא סיומת בכלל.</div>
           </div>
-
           <div class="recipe-card">
             <div class="recipe-top">
               <button type="button" class="copy-pattern" data-copy="חשבונית.*\d{3,}">חשבונית.*\d{3,}</button>
@@ -353,7 +281,6 @@
             </div>
             <div class="recipe-desc">חשבוניות שיש בהן מספר בן 3 ספרות או יותר.</div>
           </div>
-
           <div class="recipe-card">
             <div class="recipe-top">
               <button type="button" class="copy-pattern" data-copy="(?!.*backup)^.*\.pdf$">(?!.*backup)^.*\.pdf$</button>
@@ -364,17 +291,16 @@
         </div>
       </section>
 
-      <!-- Tips -->
       <section id="tips" class="guide-block">
         <h2>טיפים שימושיים</h2>
         <div class="table-wrap">
           <table class="clean-table">
             <thead><tr><th>פעולה</th><th>איך עושים את זה</th></tr></thead>
             <tbody>
-              <tr><td><strong>פתיחת קובץ או תיקייה</strong></td><td>לחיצה כפולה על הקובץ פותחת אותו; קליק ימני נותן אפשרויות כמו פתיחת התיקייה המכילה והעתקת נתיב.</td></tr>
-              <tr><td><strong>החלפת ערכת נושא</strong></td><td>כפתור האייקון של השמש/ירח בראש החלון עובר בין בהיר, כהה ואוטומטי לפי Windows.</td></tr>
-              <tr><td><strong>החלפה בין רשימה לקוביות</strong></td><td>כפתור התצוגה משנה בין רשימה קומפקטית לקוביות גדולות עם אייקונים חדים.</td></tr>
-              <tr><td><strong>סגירה נקייה</strong></td><td>בזק נסגרת מיד ושומרת את האינדקס רק כשהיו שינויים — כדי שההפעלה הבאה תהיה מהירה באותה מידה.</td></tr>
+              <tr><td><strong>פתיחת קובץ או תיקייה</strong></td><td>לחיצה כפולה פותחת את הקובץ; קליק ימני מאפשר לפתוח את התיקייה המכילה או להעתיק נתיב.</td></tr>
+              <tr><td><strong>החלפת מצב בהיר / כהה</strong></td><td>כפתור האייקון של השמש/ירח בראש החלון עובר בין בהיר, כהה ואוטומטי לפי Windows.</td></tr>
+              <tr><td><strong>החלפה בין רשימה לקוביות</strong></td><td>מעבר מיידי בין רשימה מסודרת לקוביות גדולות עם אייקונים חדים.</td></tr>
+              <tr><td><strong>סגירה מיידית</strong></td><td>בזק נסגרת מיד ושומרת שינויים באינדקס רק כשהיה בהם צורך.</td></tr>
             </tbody>
           </table>
         </div>
