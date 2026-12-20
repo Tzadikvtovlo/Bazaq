@@ -8,12 +8,12 @@
     assets: [
       {
         name: "Bazaq-v1.4.7-Setup.exe",
-        size: 2262000,
+        size: 2262470,
         browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Setup.exe"
       },
       {
         name: "Bazaq-v1.4.7-Full-Setup.exe",
-        size: 62288284,
+        size: 62288292,
         browser_download_url: "https://github.com/Tzadikvtovlo/Bazaq/releases/download/v1.4.7/Bazaq-v1.4.7-Full-Setup.exe"
       },
       {
@@ -209,7 +209,10 @@
     const assets = rel.assets || [];
 
     // Default download: Lite Choice Setup (Bazaq-vX.Y.Z-Setup.exe), fallback to Setup-Lite if missing on older tags
-    const choiceSetup = assets.find((a) => /-Setup\.exe$/i.test(a.name)) || assets.find((a) => /-Setup-Lite\.exe$/i.test(a.name));
+    const choiceSetup =
+      assets.find((a) => /^Bazaq-v[\d.]+-Setup\.exe$/i.test(a.name)) ||
+      assets.find((a) => /-Setup\.exe$/i.test(a.name) && !/-Full-Setup\.exe$/i.test(a.name)) ||
+      assets.find((a) => /-Setup-Lite\.exe$/i.test(a.name));
     const full = assets.find((a) => /-Full-Setup\.exe$/i.test(a.name));
     const portable = assets.find((a) => /-Portable\.exe$/i.test(a.name));
     const runtime = assets.find((a) => /windowsdesktop-runtime.*\.exe$/i.test(a.name));
