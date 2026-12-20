@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl" class="dark">
+<html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>מדריך החיפוש של בזק — מהפשוט ביותר ועד Regex</title>
-  <meta name="description" content="מדריך פשוט וברור לחיפוש קבצים בבזק: מילים חופשיות, כוכבית (*), סימן שאלה (?), סינון לפי סוג וגודל, וכל כללי Regex עם אזור ניסיון חי.">
+  <title>מדריך החיפוש של בזק</title>
+  <meta name="description" content="מדריך פשוט וברור לחיפוש קבצים בבזק: מילים חופשיות, כוכבית (*), סימן שאלה (?), סינון לפי סוג וגודל וכללי Regex.">
   <link rel="icon" type="image/png" href="./assets/bazaq-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,9 +12,9 @@
   <script>
     (function () {
       try {
-        var t = localStorage.getItem("bazaq_site_theme_v3");
-        if (t === "light") document.documentElement.classList.remove("dark");
-        else document.documentElement.classList.add("dark");
+        if (localStorage.getItem("bazaq_site_theme_v4") === "dark") {
+          document.documentElement.classList.add("dark");
+        }
       } catch (e) {}
     })();
   </script>
@@ -25,42 +25,44 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="./index.html" class="brand">
-        <img src="./assets/bazaq-icon.png" alt="בזק" width="28" height="28">
+        <img src="./assets/bazaq-icon.png" alt="בזק" width="30" height="30">
         <span>בזק</span>
       </a>
 
       <nav class="site-nav" aria-label="ניווט ראשי">
         <a href="./index.html" class="nav-link">דף הבית</a>
-        <a href="./index.html#features" class="nav-link">איך זה עובד</a>
+        <a href="./index.html#features" class="nav-link">יכולות</a>
         <a href="./guide.html" class="nav-link active">מדריך חיפוש</a>
         <a href="./index.html#download" class="nav-link">הורדה</a>
       </nav>
 
-      <div class="header-cta">
+      <div class="header-actions">
+        <button type="button" class="theme-switch" data-theme-toggle aria-label="מעבר למצב כהה" title="החלפת מצב בהיר / כהה">
+          <span class="theme-opt opt-light" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+          </span>
+          <span class="theme-opt opt-dark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </span>
+        </button>
         <a href="./index.html#download" class="btn btn-primary btn-sm">הורדת בזק</a>
       </div>
     </div>
   </header>
 
   <section class="guide-hero">
+    <div class="hero-aura" aria-hidden="true"></div>
     <div class="container guide-hero-top">
       <div>
         <h1>מדריך החיפוש של בזק</h1>
-        <p>הסבר פשוט וברור שכל אחד מבין תוך דקה — יחד עם טבלת כללים מלאה למתקדמים (Regex).</p>
+        <p>הסבר פשוט שכל אחד מבין תוך דקה — יחד עם טבלת כללים מלאה למתקדמים (Regex).</p>
       </div>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <button type="button" class="icon-toggle" data-theme-toggle aria-label="מעבר למצב בהיר">
-          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-          <span class="theme-label">מצב בהיר</span>
-        </button>
-        <a href="./index.html#download" class="btn btn-secondary btn-sm">חזרה להורדה</a>
-      </div>
+      <a href="./index.html#download" class="btn btn-secondary">חזרה לדף ההורדה</a>
     </div>
   </section>
 
@@ -79,14 +81,11 @@
     <div class="guide-content">
 
       <section id="basics" class="guide-block">
-        <h2>התחלה פשוטה (לרוב החיפושים זה כל מה שצריך)</h2>
+        <h2>התחלה פשוטה</h2>
         <p>פשוט הקלידו חלק משם הקובץ. לא צריך לזכור את ההתחלה, לא צריך לכתוב סיומת, ולא משנה אם אותיות באנגלית גדולות או קטנות.</p>
-
         <div class="table-wrap">
           <table class="clean-table">
-            <thead>
-              <tr><th>מה מקלידים</th><th>מה בזק תמצא</th></tr>
-            </thead>
+            <thead><tr><th>מה מקלידים</th><th>מה בזק תמצא</th></tr></thead>
             <tbody>
               <tr><td><code class="code-chip">חשבונית</code></td><td>כל קובץ שהמילה <strong>חשבונית</strong> מופיעה איפשהו בשם שלו.</td></tr>
               <tr><td><code class="code-chip">דוח 2026</code></td><td>כל קובץ שיש בו גם <strong>דוח</strong> וגם <strong>2026</strong> — לא משנה באיזה סדר.</td></tr>
@@ -94,7 +93,6 @@
             </tbody>
           </table>
         </div>
-
         <div class="guide-note">
           <strong>טיפ:</strong> לחיצה על <code class="code-chip">Aa</code> בשורת החיפוש תגרום לבזק להתחשב בהבדל בין אותיות גדולות וקטנות באנגלית.
         </div>
@@ -103,11 +101,10 @@
       <section id="wildcards" class="guide-block">
         <h2>כוכבית (<span class="ltr">*</span>) וסימן שאלה (<span class="ltr">?</span>)</h2>
         <p>שני תווים קטנים שעוזרים כשזוכרים רק חלק מהשם או רוצים למצוא את כל הקבצים מסוג מסוים:</p>
-
         <div class="simple-cards">
           <div class="simple-card">
             <div class="big-sym">*</div>
-            <h4>כוכבית = ״מה שבאמצע״</h4>
+            <h4>כוכבית = כל המשך</h4>
             <p>מחליפה כל רצף של תווים (גם ריק). למשל <code class="code-chip">*.pdf</code> מוצא כל קובץ PDF.</p>
           </div>
           <div class="simple-card">
@@ -118,10 +115,9 @@
           <div class="simple-card">
             <div class="big-sym">*.*</div>
             <h4>כוכבית נקודה כוכבית</h4>
-            <p>מוצא כל קובץ שיש לו סיומת (כלומר נקודה בשם), ומדלג על קבצים בלי סיומת.</p>
+            <p>מוצא כל קובץ שיש לו סיומת (נקודה בשם), ומדלג על קבצים בלי סיומת.</p>
           </div>
         </div>
-
         <div class="table-wrap">
           <table class="clean-table">
             <thead><tr><th>דוגמה</th><th>הסבר פשוט</th></tr></thead>
@@ -133,7 +129,6 @@
             </tbody>
           </table>
         </div>
-
         <div class="guide-note">
           <strong>חשוב לדעת:</strong> ברגע שמוסיפים <code class="code-chip">*</code> או <code class="code-chip">?</code> למילה, בזק בודקת התאמה מול <strong>כל שם הקובץ</strong>. לכן כדי לחפש סיומת בכל קובץ — כתבו <code class="code-chip">*.pdf</code> (עם כוכבית בהתחלה).
         </div>
@@ -144,8 +139,8 @@
         <p>הקלידו תבנית או לחצו על כל דוגמה כחולה במדריך כדי לראות מיד מה היא תופסת:</p>
         <div class="playground">
           <div class="playground-top">
-            <div class="search-field-wrap">
-              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="search-wrap">
+              <svg class="search-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
