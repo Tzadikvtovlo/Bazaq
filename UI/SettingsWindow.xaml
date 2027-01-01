@@ -40,6 +40,7 @@
                     <CheckBox x:Name="SearchAsYouTypeCheck" Content="חיפוש חי מיידי בזמן הקלדה" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="ClearWhenEmptyCheck" Content="נקה תוצאות כשכל שדות החיפוש ריקים" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="IgnoreHiddenCheck" Content="התעלם מקבצים ותיקיות מוסתרים (Hidden)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
+                    <CheckBox x:Name="IgnoreShortcutsCheck" Content="התעלם מקבצי קיצורי דרך וקישורים (.lnk / .url), כולל קבצים אחרונים" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="CalcFolderSizesCheck" Content="חשב גדלי תיקיות (מוסיף שלב חישוב בסיום הסריקה)" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
                     <CheckBox x:Name="WatchNtfsCheck"
                               Content="מעקב חי בזמן אמת אחר שינויי קבצים בכוננים קבועים"
