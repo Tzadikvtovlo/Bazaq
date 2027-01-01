@@ -20,6 +20,10 @@ internal sealed class DirectoryChangeWatcher : IDisposable
 
     private readonly record struct QueuedChange(ChangeKind Kind, string FullPath, string? OldFullPath);
 
+    private const int DebounceMs = 1200;
+    private const int SnapshotMinIntervalMs = 2500;
+    private const int OverflowRescanCooldownMs = 30_000;
+
     private readonly char _driveLetter;
     private readonly string _rootPath;
     private readonly string[] _excludedForDrive;
@@ -32,6 +36,9 @@ internal sealed class DirectoryChangeWatcher : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private FileSystemWatcher? _fsw;
     private Task? _workerTask;
+    private bool _hasUnpublishedStructuralChange;
+    private long _lastSnapshotTick;
+    private long _lastOverflowRescanTick;
     private volatile bool _disposed;
 
     public DirectoryChangeWatcher(
@@ -77,23 +84,31 @@ internal sealed class DirectoryChangeWatcher : IDisposable
             var fsw = new FileSystemWatcher(_rootPath)
             {
                 IncludeSubdirectories = true,
-                InternalBufferSize = 64 * 1024,
-                NotifyFilter = NotifyFilters.FileName |
-                               NotifyFilters.DirectoryName |
-                               NotifyFilters.Size
+                InternalBufferSize = 256 * 1024,
+                // Do NOT watch NotifyFilters.Size at drive root: log/browser/DB writes flood the buffer
+                // and trigger endless overflow rescans in Task Manager.
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName
             };
 
             fsw.Created += (_, e) => Enqueue(ChangeKind.Created, e.FullPath, null);
             fsw.Deleted += (_, e) => Enqueue(ChangeKind.Deleted, e.FullPath, null);
             fsw.Renamed += (_, e) => Enqueue(ChangeKind.Renamed, e.FullPath, e.OldFullPath);
-            fsw.Changed += (_, e) => Enqueue(ChangeKind.Changed, e.FullPath, null);
             fsw.Error += (_, _) =>
             {
-                if (!_disposed && !_cts.IsCancellationRequested)
+                if (_disposed || _cts.IsCancellationRequested)
+                    return;
+                long now = Environment.TickCount64;
+                long last = Interlocked.Read(ref _lastOverflowRescanTick);
+                if (now - last >= OverflowRescanCooldownMs &&
+                    Interlocked.CompareExchange(ref _lastOverflowRescanTick, now, last) == last)
+                {
                     _onOverflowRescan?.Invoke(_driveLetter);
+                }
             };
 
             _fsw = fsw;
+            _lastSnapshotTick = Environment.TickCount64;
+            _lastOverflowRescanTick = Environment.TickCount64;
             _workerTask = Task.Run(ProcessLoopAsync);
             fsw.EnableRaisingEvents = true;
         }
@@ -119,22 +134,28 @@ internal sealed class DirectoryChangeWatcher : IDisposable
             {
                 await Task.Run(() => _signal.WaitOne(1000), token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) break;
-                if (_queue.IsEmpty) continue;
+                if (_queue.IsEmpty && !_hasUnpublishedStructuralChange) continue;
 
                 // Debounce so multi-file operations batch cleanly
-                await Task.Delay(320, token).ConfigureAwait(false);
-                if (token.IsCancellationRequested) break;
-
-                bool structuralChange = false;
-                while (_queue.TryDequeue(out var change))
+                if (!_queue.IsEmpty)
                 {
+                    await Task.Delay(DebounceMs, token).ConfigureAwait(false);
                     if (token.IsCancellationRequested) break;
-                    if (ApplyChange(change))
-                        structuralChange = true;
+
+                    while (_queue.TryDequeue(out var change))
+                    {
+                        if (token.IsCancellationRequested) break;
+                        if (ApplyChange(change))
+                            _hasUnpublishedStructuralChange = true;
+                    }
                 }
 
-                if (structuralChange && !token.IsCancellationRequested)
+                if (_hasUnpublishedStructuralChange &&
+                    !token.IsCancellationRequested &&
+                    Environment.TickCount64 - _lastSnapshotTick >= SnapshotMinIntervalMs)
                 {
+                    _hasUnpublishedStructuralChange = false;
+                    _lastSnapshotTick = Environment.TickCount64;
                     _onSnapshotChanged(_driveLetter, BuildSnapshot());
                 }
             }
@@ -240,8 +261,8 @@ internal sealed class DirectoryChangeWatcher : IDisposable
             changed = true;
         }
 
-        // Remove directory subtree if it is a directory (or unknown deleted folder)
-        if (wasDirectory || !changed)
+        // Only scan directory subtree keys when the deleted item was actually a known directory
+        if (wasDirectory)
         {
             string normDir = NormalizeDir(fullPath);
             string prefix = normDir.EndsWith("\\") ? normDir : normDir + "\\";
