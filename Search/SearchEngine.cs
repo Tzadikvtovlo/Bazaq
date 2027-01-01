@@ -58,6 +58,7 @@ public sealed class SearchQuery
     public bool PathCaseSensitive { get; init; }
     public bool IncludeSubdirectories { get; init; } = true;
     public bool IgnoreHidden { get; init; }
+    public bool IgnoreShortcuts { get; init; }
     public string[] ExcludedFolders { get; init; } = Array.Empty<string>();
 
     public SizeFilterOperator SizeOp { get; init; } = SizeFilterOperator.None;
@@ -386,6 +387,7 @@ public static class SearchEngine
         string[] excluded = query.ExcludedFolders;
         bool hasExcluded = excluded.Length > 0;
         bool ignoreHidden = query.IgnoreHidden;
+        bool ignoreShortcuts = query.IgnoreShortcuts;
 
         const int ChunkSize = 32_768;
         var perDriveResults = new List<(FileEntry[] Matches, bool IsSortedByName)>(snapshots.Length);
@@ -534,6 +536,7 @@ public static class SearchEngine
                 FileEntry entry = arr[i];
                 if (entry.IsRemoved) continue;
                 if (ignoreHidden && entry.IsHidden) continue;
+                if (ignoreShortcuts && IsShortcutFile(entry)) continue;
 
                 if (query.ItemType == ItemTypeFilter.FilesOnly && entry.IsDirectory) continue;
                 if (query.ItemType == ItemTypeFilter.FoldersOnly && !entry.IsDirectory) continue;
@@ -597,6 +600,16 @@ public static class SearchEngine
                 output.Add(entry);
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsShortcutFile(FileEntry entry)
+    {
+        if (entry.IsDirectory) return false;
+        string name = entry.Name;
+        return name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith(".url", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith(".pif", StringComparison.OrdinalIgnoreCase);
     }
 
     private static FileEntry[] TakeCapFromSorted(FileEntry[] sortedAsc, bool asc, int maxResults)
