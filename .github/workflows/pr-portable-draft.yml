@@ -1,0 +1,74 @@
+name: PR Draft Portable Build
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  build-pr-portable:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          $prNum = "${{ github.event.pull_request.number }}"
+          if ([string]::IsNullOrWhiteSpace($prNum)) { $prNum = "draft" }
+          $exeName = "Bazaq-PR$prNum-$sha-Portable.exe"
+          $tag = "pr-$prNum-draft"
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "pr=$prNum" >> $env:GITHUB_OUTPUT
+          "exe_name=$exeName" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Restore & Build Release
+        shell: pwsh
+        run: |
+          dotnet restore Bazaq.csproj
+          dotnet build Bazaq.csproj -c Release --no-restore
+
+      - name: Publish Single-File Portable EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts/portable -Force | Out-Null
+          dotnet publish Bazaq.csproj -c Release -r win-x64 `
+            -p:PublishSingleFile=true `
+            --no-self-contained `
+            -o artifacts/portable
+          Copy-Item artifacts/portable/Bazaq.exe "artifacts/${{ steps.meta.outputs.exe_name }}" -Force
+
+      - name: Upload Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bazaq-PR${{ steps.meta.outputs.pr }}-Portable
+          path: artifacts/${{ steps.meta.outputs.exe_name }}
+          retention-days: 14
+
+      - name: Create or Update Draft Pre-Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "בזק — טיוטת PR #${{ steps.meta.outputs.pr }} (${{ steps.meta.outputs.sha }})"
+          draft: true
+          prerelease: true
+          make_latest: false
+          body: |
+            בניית טיוטה ניידת (Windows x64, דורש `.NET 10 Desktop Runtime`) מתוך PR #${{ steps.meta.outputs.pr }} לפני המיזוג ל-`main`.
+            קומיט: `${{ steps.meta.outputs.sha }}`
+          files: |
+            artifacts/${{ steps.meta.outputs.exe_name }}
