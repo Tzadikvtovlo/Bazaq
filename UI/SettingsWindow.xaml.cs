@@ -121,6 +121,7 @@ public partial class SettingsWindow : Window
         SearchAsYouTypeCheck.IsChecked = _settings.SearchAsYouType;
         ClearWhenEmptyCheck.IsChecked = _settings.ClearResultsWhenEmpty;
         IgnoreHiddenCheck.IsChecked = _settings.IgnoreHiddenItems;
+        IgnoreShortcutsCheck.IsChecked = _settings.IgnoreShortcuts;
         CalcFolderSizesCheck.IsChecked = _settings.CalculateFolderSizes;
         WatchNtfsCheck.IsChecked = _settings.WatchFixedNtfsDrives;
         EnableIndexCacheCheck.IsChecked = _settings.EnableIndexCache;
@@ -469,6 +470,7 @@ public partial class SettingsWindow : Window
         _settings.SearchAsYouType = SearchAsYouTypeCheck.IsChecked == true;
         _settings.ClearResultsWhenEmpty = ClearWhenEmptyCheck.IsChecked == true;
         _settings.IgnoreHiddenItems = IgnoreHiddenCheck.IsChecked == true;
+        _settings.IgnoreShortcuts = IgnoreShortcutsCheck.IsChecked == true;
         _settings.CalculateFolderSizes = CalcFolderSizesCheck.IsChecked == true;
         _settings.WatchFixedNtfsDrives = WatchNtfsCheck.IsChecked == true;
         bool prevCache = _settings.EnableIndexCache;

@@ -31,6 +31,7 @@ public sealed class AppSettings
     public bool ClearResultsWhenEmpty { get; set; } = true;
     public bool IncludeSubdirectories { get; set; } = true;
     public bool IgnoreHiddenItems { get; set; } = false;
+    public bool IgnoreShortcuts { get; set; } = false;
     public bool CalculateFolderSizes { get; set; } = false;
     public bool AutoIndexRemovableDrives { get; set; } = false;
     public bool WatchFixedNtfsDrives { get; set; } = true;

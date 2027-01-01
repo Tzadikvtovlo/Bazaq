@@ -89,6 +89,7 @@ public partial class MainWindow : Window
         _suppressInputEvents = true;
         SubdirsToggle.IsChecked = _settings.IncludeSubdirectories;
         IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
+        IgnoreShortcutsToggle.IsChecked = _settings.IgnoreShortcuts;
         CompactModeToggle.IsChecked = _settings.CompactFilters;
         GridViewModeBtn.IsChecked = _settings.ViewMode == ResultsViewMode.Grid;
         ListViewModeBtn.IsChecked = _settings.ViewMode != ResultsViewMode.Grid;
@@ -504,6 +505,7 @@ public partial class MainWindow : Window
         if (_suppressInputEvents || !IsLoaded) return;
         _settings.IncludeSubdirectories = SubdirsToggle.IsChecked == true;
         _settings.IgnoreHiddenItems = IgnoreHiddenToggle.IsChecked == true;
+        _settings.IgnoreShortcuts = IgnoreShortcutsToggle.IsChecked == true;
         _settings.Save();
         ScheduleSearch(immediate: true);
     }
@@ -769,7 +771,7 @@ public partial class MainWindow : Window
             q.NameText, "|", q.NameRegex ? "1" : "0", q.NameCaseSensitive ? "1" : "0", "|",
             ((int)q.ItemType).ToString(), "|",
             q.PathText, "|", q.PathRegex ? "1" : "0", q.PathCaseSensitive ? "1" : "0",
-            q.IncludeSubdirectories ? "1" : "0", q.IgnoreHidden ? "1" : "0", "|",
+            q.IncludeSubdirectories ? "1" : "0", q.IgnoreHidden ? "1" : "0", q.IgnoreShortcuts ? "1" : "0", "|",
             string.Join(";", q.ExcludedFolders), "|",
             ((int)q.SizeOp).ToString(), ":", q.SizeBytes.ToString(), "|",
             ((int)q.Category).ToString(), "|",
@@ -822,6 +824,7 @@ public partial class MainWindow : Window
             PathCaseSensitive = PathCaseToggle.IsChecked == true,
             IncludeSubdirectories = SubdirsToggle.IsChecked == true,
             IgnoreHidden = IgnoreHiddenToggle.IsChecked == true,
+            IgnoreShortcuts = IgnoreShortcutsToggle.IsChecked == true,
             ExcludedFolders = _settings.GetActiveExcludedFolders()
                 .Select(f => f.Trim().TrimEnd('\\'))
                 .Where(f => f.Length > 0)
@@ -1077,6 +1080,7 @@ public partial class MainWindow : Window
 
             _suppressInputEvents = true;
             IgnoreHiddenToggle.IsChecked = _settings.IgnoreHiddenItems;
+            IgnoreShortcutsToggle.IsChecked = _settings.IgnoreShortcuts;
             _suppressInputEvents = false;
 
             if (dlg.ThemeChanged)
