@@ -857,8 +857,16 @@
                         <ToggleButton x:Name="IgnoreHiddenToggle"
                                       Content="הסתר מוסתרים"
                                       Style="{StaticResource OptionToggleStyle}"
-                                      Margin="0,2,0,2"
+                                      Margin="0,2,6,2"
                                       ToolTip="התעלם מקבצים ותיקיות מוסתרים (Hidden) (Ctrl+H)"
+                                      Checked="OptionToggle_Changed"
+                                      Unchecked="OptionToggle_Changed"/>
+
+                        <ToggleButton x:Name="IgnoreShortcutsToggle"
+                                      Content="הסתר קיצורי דרך"
+                                      Style="{StaticResource OptionToggleStyle}"
+                                      Margin="0,2,0,2"
+                                      ToolTip="התעלם מקבצי קיצורי דרך וקישורים (.lnk / .url), כולל קבצים ששומשו לאחרונה"
                                       Checked="OptionToggle_Changed"
                                       Unchecked="OptionToggle_Changed"/>
                     </WrapPanel>
